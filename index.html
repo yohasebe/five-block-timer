@@ -13,15 +13,21 @@
         <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
         <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;700&family=Montserrat:wght@400;600;700&family=Roboto+Mono:wght@400;600;700&display=swap" rel="stylesheet">
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.1.1/css/all.min.css">
-        <link rel="stylesheet" href="css/style.css?v=0.2.1">
+        <link rel="stylesheet" href="css/style.css?v=0.3.0">
     </head>
     <body>
         <header id="header">
             <h1><img src="assets/img/timer.svg" alt="">Five Block Timer</h1>
-            <div id="layout-switch" class="btn-group btn-group-sm" role="group" aria-label="Layout">
-                <button type="button" class="btn" data-layout="auto" data-tip="Choose the layout from the window width">Auto</button>
-                <button type="button" class="btn" data-layout="side" data-tip="Blocks in a column on the left, timer on the right"><svg class="layout-icon" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="0" width="5" height="3" rx="0.8"/><rect x="0" y="4.5" width="5" height="3" rx="0.8"/><rect x="0" y="9" width="5" height="3" rx="0.8"/><rect x="7" y="0" width="11" height="12" rx="1.5"/></svg> Blocks left</button>
-                <button type="button" class="btn" data-layout="stacked" data-tip="Timer on top, blocks in a row below"><svg class="layout-icon" viewBox="0 0 18 12" aria-hidden="true"><rect x="2" y="0" width="14" height="7.5" rx="1.5"/><rect x="0" y="9" width="3.6" height="3" rx="0.8"/><rect x="4.8" y="9" width="3.6" height="3" rx="0.8"/><rect x="9.6" y="9" width="3.6" height="3" rx="0.8"/><rect x="14.4" y="9" width="3.6" height="3" rx="0.8"/></svg> Blocks below</button>
+            <div id="header-controls">
+                <div id="layout-switch" class="btn-group btn-group-sm" role="group" data-i18n-aria="layout">
+                    <button type="button" class="btn" data-layout="auto" data-i18n-tip="layoutAutoTip"><span data-i18n="layoutAuto">Auto</span></button>
+                    <button type="button" class="btn" data-layout="side" data-i18n-tip="layoutSideTip"><svg class="layout-icon" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="0" width="5" height="3" rx="0.8"/><rect x="0" y="4.5" width="5" height="3" rx="0.8"/><rect x="0" y="9" width="5" height="3" rx="0.8"/><rect x="7" y="0" width="11" height="12" rx="1.5"/></svg> <span data-i18n="layoutSide">Blocks left</span></button>
+                    <button type="button" class="btn" data-layout="stacked" data-i18n-tip="layoutStackedTip"><svg class="layout-icon" viewBox="0 0 18 12" aria-hidden="true"><rect x="2" y="0" width="14" height="7.5" rx="1.5"/><rect x="0" y="9" width="3.6" height="3" rx="0.8"/><rect x="4.8" y="9" width="3.6" height="3" rx="0.8"/><rect x="9.6" y="9" width="3.6" height="3" rx="0.8"/><rect x="14.4" y="9" width="3.6" height="3" rx="0.8"/></svg> <span data-i18n="layoutStacked">Blocks below</span></button>
+                </div>
+                <label class="language-picker" data-i18n-tip="language">
+                    <i class="fas fa-globe" aria-hidden="true"></i>
+                    <select id="language-select" class="form-select form-select-sm" data-i18n-aria="language"></select>
+                </label>
             </div>
         </header>
 
@@ -39,190 +45,250 @@
             </div>
 
             <div id="button-container">
-                <button type="button" id="start-btn" class="btn btn-primary btn-main" data-tip="Start (Space)"><i class="fas fa-play"></i> Start</button>
-                <button type="button" id="stop-btn" class="btn btn-danger btn-main" data-tip="Stop (Space)" hidden><i class="fas fa-stop"></i> Stop</button>
-                <button type="button" id="resume-btn" class="btn btn-warning btn-main" data-tip="Resume (Space)" hidden><i class="fas fa-play"></i> Resume</button>
-                <button type="button" id="reset-btn" class="btn btn-secondary btn-main" data-tip="Back to the start" hidden><i class="fas fa-undo"></i> Reset</button>
-                <button type="button" id="swap-timer-btn" class="btn btn-icon" data-tip="Show time left in large digits" aria-label="Show time left in large digits" aria-pressed="false">
+                <button type="button" id="start-btn" class="btn btn-primary btn-main" data-i18n-tip="startTip"><i class="fas fa-play"></i> <span data-i18n="start">Start</span></button>
+                <button type="button" id="stop-btn" class="btn btn-danger btn-main" data-i18n-tip="stopTip" hidden><i class="fas fa-pause"></i> <span data-i18n="stop">Pause</span></button>
+                <button type="button" id="resume-btn" class="btn btn-warning btn-main" data-i18n-tip="resumeTip" hidden><i class="fas fa-play"></i> <span data-i18n="resume">Resume</span></button>
+                <button type="button" id="reset-btn" class="btn btn-secondary btn-main" data-i18n-tip="resetTip" hidden><i class="fas fa-undo"></i> <span data-i18n="reset">Reset</span></button>
+                <button type="button" id="swap-timer-btn" class="btn btn-icon" aria-pressed="false">
                     <i class="fa-solid fa-exchange-alt fa-rotate-90"></i>
                 </button>
-                <button type="button" id="toggle-sub-timer-btn" class="btn btn-icon" data-tip="Hide sub timer" aria-label="Hide sub timer">
+                <button type="button" id="toggle-sub-timer-btn" class="btn btn-icon">
                     <i class="fas fa-eye"></i>
                 </button>
-                <button type="button" id="fullscreen-btn" class="btn btn-icon" data-tip="Fullscreen (Enter)" aria-label="Fullscreen">
+                <button type="button" id="fullscreen-btn" class="btn btn-icon">
                     <i class="fas fa-expand"></i>
                 </button>
             </div>
         </main>
 
-        <section id="settings" aria-label="Settings">
+        <section id="settings" data-i18n-aria="settings">
             <div id="settings-toolbar">
                 <p id="program-summary"></p>
                 <div class="toolbar-actions">
                     <div class="add-block">
-                        <button type="button" id="add-block-btn" class="btn btn-sm toolbar-btn" data-tip="Bring back a removed block" aria-haspopup="true" aria-expanded="false"><i class="fas fa-plus"></i> Add block</button>
+                        <button type="button" id="add-block-btn" class="btn btn-sm toolbar-btn" data-i18n-tip="addBlockTip" aria-haspopup="true" aria-expanded="false"><i class="fas fa-plus"></i> <span data-i18n="addBlock">Add block</span></button>
                         <div id="add-block-menu" class="add-block-menu" role="menu" hidden></div>
                     </div>
-                    <button type="button" id="undo-btn" class="btn btn-sm toolbar-btn"><i class="fas fa-rotate-left"></i> Undo</button>
-                    <button type="button" id="defaults-btn" class="btn btn-sm toolbar-btn" data-tip="Restore the default blocks and settings">Restore defaults</button>
+                    <button type="button" id="undo-btn" class="btn btn-sm toolbar-btn"><i class="fas fa-rotate-left"></i> <span data-i18n="undo">Undo</span></button>
+                    <button type="button" id="defaults-btn" class="btn btn-sm toolbar-btn" data-i18n-tip="restoreDefaultsTip"><span data-i18n="restoreDefaults">Restore defaults</span></button>
                 </div>
             </div>
             <div id="announcer" class="visually-hidden" aria-live="polite"></div>
             <div class="settings-group-wrapper">
                 <div class="sub-settings-group">
                     <div class="setting-group" data-section="countdown">
-                        <div class="form-check form-switch">
-                            <input class="form-check-input enable-setting" type="checkbox" role="switch" id="enable-countdown" checked data-tip="Count down to the program's 00:00">
-                            <label class="form-check-label toggle-label" for="enable-countdown">Enabled</label>
-                        </div>
-                        <input type="text" id="countdown-label" class="form-control section-name" value="Before start" maxlength="100" aria-label="Block name" disabled readonly>
-                        <div class="time-input-container">
-                            <button type="button" class="time-input-button" data-action="decrement" tabindex="-1" data-tip="Shorter (hold to repeat)" aria-label="Decrease"><i class="fas fa-minus"></i></button>
-                            <input type="text" id="countdown" class="form-control time-input" value="00:00:05" placeholder="HH:MM:SS" autocomplete="off" spellcheck="false" aria-label="Before start duration">
-                            <button type="button" class="time-input-button" data-action="increment" tabindex="-1" data-tip="Longer (hold to repeat)" aria-label="Increase"><i class="fas fa-plus"></i></button>
-                        </div>
-                        <div class="bell-setting">
-                            <div class="bell-header">
-                                <label class="bell-label" for="bell-countdown"><i class="fa-solid fa-bell-concierge"></i> <span class="bell-text">End bell</span></label>
-                                <button type="button" class="btn btn-sm preview-btn" data-tip="Preview the bell" aria-label="Preview the Before start bell"><i class="fas fa-play"></i> <span class="preview-text">Preview</span></button>
+                        <h2 class="block-heading">
+                            <button type="button" class="block-summary" aria-expanded="true" aria-controls="panel-countdown">
+                                <span class="summary-name"></span>
+                                <span class="summary-time"></span>
+                                <span class="summary-bell"><i class="fa-solid fa-bell-concierge" aria-hidden="true"></i><span></span></span>
+                                <i class="fas fa-chevron-down summary-chevron" aria-hidden="true"></i>
+                            </button>
+                        </h2>
+                        <div class="block-panel" id="panel-countdown">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input enable-setting" type="checkbox" role="switch" id="enable-countdown" checked data-i18n-tip="beforeStartSwitchTip">
+                                <label class="form-check-label toggle-label" for="enable-countdown"></label>
                             </div>
-                            <select id="bell-countdown" class="form-select form-select-sm bell-select" data-tip="Bell at the end of the block">
-                                <option value="0">Off</option>
-                                <option value="1" selected>1 ring</option>
-                                <option value="2">2 rings</option>
-                                <option value="3">3 rings</option>
-                                <option value="4">4 rings</option>
-                            </select>
+                            <input type="text" id="countdown-label" class="form-control section-name" data-default-name="beforeStart" value="Before start" maxlength="100" data-i18n-aria="blockName" disabled readonly>
+                            <div class="time-input-container">
+                                <button type="button" class="time-input-button" data-action="decrement" tabindex="-1" data-i18n-tip="shorterTip"><i class="fas fa-minus"></i></button>
+                                <input type="text" id="countdown" class="form-control time-input" value="00:00:05" placeholder="HH:MM:SS" autocomplete="off" spellcheck="false">
+                                <button type="button" class="time-input-button" data-action="increment" tabindex="-1" data-i18n-tip="longerTip"><i class="fas fa-plus"></i></button>
+                            </div>
+                            <div class="bell-setting">
+                                <div class="bell-header">
+                                    <label class="bell-label" for="bell-countdown"><i class="fa-solid fa-bell-concierge"></i> <span class="bell-text" data-i18n="endBell">End bell</span></label>
+                                    <button type="button" class="btn btn-sm preview-btn" data-i18n-tip="previewTip"><i class="fas fa-play"></i> <span class="preview-text" data-i18n="preview">Preview</span></button>
+                                </div>
+                                <select id="bell-countdown" class="form-select form-select-sm bell-select" data-i18n-tip="bellTip">
+                                    <option value="0">Off</option>
+                                    <option value="1" selected>1 ring</option>
+                                    <option value="2">2 rings</option>
+                                    <option value="3">3 rings</option>
+                                    <option value="4">4 rings</option>
+                                </select>
+                            </div>
+                            <input type="color" id="countdown-color" class="form-control section-color" data-i18n-tip="colorTip" value="#a8b8f7">
                         </div>
-                        <input type="color" id="countdown-color" class="form-control section-color" data-tip="Block color" value="#a8b8f7" aria-label="Before start color">
                     </div>
                 </div>
 
                 <div class="main-settings-group">
                     <div class="setting-group" data-section="section-a">
-                        <span class="drag-handle" data-tip="Drag to reorder" aria-hidden="true"><i class="fas fa-grip-vertical"></i></span>
-                        <div class="block-actions">
-                            <button type="button" class="block-action move-earlier" data-tip="Move earlier"><i class="fas fa-arrow-left"></i></button>
-                            <button type="button" class="block-action move-later" data-tip="Move later"><i class="fas fa-arrow-right"></i></button>
-                            <button type="button" class="block-action remove-block" data-tip="Remove"><i class="fas fa-xmark"></i></button>
-                        </div>
-                        <input type="text" id="section-a-label" class="form-control section-name" value="Section A" maxlength="100" aria-label="Block name">
-                        <div class="time-input-container">
-                            <button type="button" class="time-input-button" data-action="decrement" tabindex="-1" data-tip="Shorter (hold to repeat)" aria-label="Decrease"><i class="fas fa-minus"></i></button>
-                            <input type="text" id="section-a" class="form-control time-input" value="00:00:10" placeholder="HH:MM:SS" autocomplete="off" spellcheck="false" aria-label="Section A duration">
-                            <button type="button" class="time-input-button" data-action="increment" tabindex="-1" data-tip="Longer (hold to repeat)" aria-label="Increase"><i class="fas fa-plus"></i></button>
-                        </div>
-                        <div class="bell-setting">
-                            <div class="bell-header">
-                                <label class="bell-label" for="bell-section-a"><i class="fa-solid fa-bell-concierge"></i> <span class="bell-text">End bell</span></label>
-                                <button type="button" class="btn btn-sm preview-btn" data-tip="Preview the bell" aria-label="Preview the Section A bell"><i class="fas fa-play"></i> <span class="preview-text">Preview</span></button>
+                        <h2 class="block-heading">
+                            <button type="button" class="block-summary" aria-expanded="true" aria-controls="panel-section-a">
+                                <span class="summary-name"></span>
+                                <span class="summary-time"></span>
+                                <span class="summary-bell"><i class="fa-solid fa-bell-concierge" aria-hidden="true"></i><span></span></span>
+                                <i class="fas fa-chevron-down summary-chevron" aria-hidden="true"></i>
+                            </button>
+                        </h2>
+                        <div class="block-panel" id="panel-section-a">
+                            <span class="drag-handle" data-i18n-tip="dragTip" aria-hidden="true"><i class="fas fa-grip-vertical"></i></span>
+                            <div class="block-actions">
+                                <button type="button" class="block-action move-earlier" data-i18n-tip="moveEarlierTip"><i class="fas fa-arrow-left"></i></button>
+                                <button type="button" class="block-action move-later" data-i18n-tip="moveLaterTip"><i class="fas fa-arrow-right"></i></button>
+                                <button type="button" class="block-action remove-block" data-i18n-tip="removeTip"><i class="fas fa-xmark"></i></button>
                             </div>
-                            <select id="bell-section-a" class="form-select form-select-sm bell-select" data-tip="Bell at the end of the block">
-                                <option value="0">Off</option>
-                                <option value="1" selected>1 ring</option>
-                                <option value="2">2 rings</option>
-                                <option value="3">3 rings</option>
-                                <option value="4">4 rings</option>
-                            </select>
+                            <input type="text" id="section-a-label" class="form-control section-name" data-default-name="sectionA" value="Section A" maxlength="100" data-i18n-aria="blockName">
+                            <div class="time-input-container">
+                                <button type="button" class="time-input-button" data-action="decrement" tabindex="-1" data-i18n-tip="shorterTip"><i class="fas fa-minus"></i></button>
+                                <input type="text" id="section-a" class="form-control time-input" value="00:00:10" placeholder="HH:MM:SS" autocomplete="off" spellcheck="false">
+                                <button type="button" class="time-input-button" data-action="increment" tabindex="-1" data-i18n-tip="longerTip"><i class="fas fa-plus"></i></button>
+                            </div>
+                            <div class="bell-setting">
+                                <div class="bell-header">
+                                    <label class="bell-label" for="bell-section-a"><i class="fa-solid fa-bell-concierge"></i> <span class="bell-text" data-i18n="endBell">End bell</span></label>
+                                    <button type="button" class="btn btn-sm preview-btn" data-i18n-tip="previewTip"><i class="fas fa-play"></i> <span class="preview-text" data-i18n="preview">Preview</span></button>
+                                </div>
+                                <select id="bell-section-a" class="form-select form-select-sm bell-select" data-i18n-tip="bellTip">
+                                    <option value="0">Off</option>
+                                    <option value="1" selected>1 ring</option>
+                                    <option value="2">2 rings</option>
+                                    <option value="3">3 rings</option>
+                                    <option value="4">4 rings</option>
+                                </select>
+                            </div>
+                            <input type="color" id="section-a-color" class="form-control section-color" data-i18n-tip="colorTip" value="#94e3fe">
                         </div>
-                        <input type="color" id="section-a-color" class="form-control section-color" data-tip="Block color" value="#94e3fe" aria-label="Section A color">
                     </div>
 
                     <div class="setting-group" data-section="section-b">
-                        <span class="drag-handle" data-tip="Drag to reorder" aria-hidden="true"><i class="fas fa-grip-vertical"></i></span>
-                        <div class="block-actions">
-                            <button type="button" class="block-action move-earlier" data-tip="Move earlier"><i class="fas fa-arrow-left"></i></button>
-                            <button type="button" class="block-action move-later" data-tip="Move later"><i class="fas fa-arrow-right"></i></button>
-                            <button type="button" class="block-action remove-block" data-tip="Remove"><i class="fas fa-xmark"></i></button>
-                        </div>
-                        <input type="text" id="section-b-label" class="form-control section-name" value="Section B" maxlength="100" aria-label="Block name">
-                        <div class="time-input-container">
-                            <button type="button" class="time-input-button" data-action="decrement" tabindex="-1" data-tip="Shorter (hold to repeat)" aria-label="Decrease"><i class="fas fa-minus"></i></button>
-                            <input type="text" id="section-b" class="form-control time-input" value="00:00:10" placeholder="HH:MM:SS" autocomplete="off" spellcheck="false" aria-label="Section B duration">
-                            <button type="button" class="time-input-button" data-action="increment" tabindex="-1" data-tip="Longer (hold to repeat)" aria-label="Increase"><i class="fas fa-plus"></i></button>
-                        </div>
-                        <div class="bell-setting">
-                            <div class="bell-header">
-                                <label class="bell-label" for="bell-section-b"><i class="fa-solid fa-bell-concierge"></i> <span class="bell-text">End bell</span></label>
-                                <button type="button" class="btn btn-sm preview-btn" data-tip="Preview the bell" aria-label="Preview the Section B bell"><i class="fas fa-play"></i> <span class="preview-text">Preview</span></button>
+                        <h2 class="block-heading">
+                            <button type="button" class="block-summary" aria-expanded="true" aria-controls="panel-section-b">
+                                <span class="summary-name"></span>
+                                <span class="summary-time"></span>
+                                <span class="summary-bell"><i class="fa-solid fa-bell-concierge" aria-hidden="true"></i><span></span></span>
+                                <i class="fas fa-chevron-down summary-chevron" aria-hidden="true"></i>
+                            </button>
+                        </h2>
+                        <div class="block-panel" id="panel-section-b">
+                            <span class="drag-handle" data-i18n-tip="dragTip" aria-hidden="true"><i class="fas fa-grip-vertical"></i></span>
+                            <div class="block-actions">
+                                <button type="button" class="block-action move-earlier" data-i18n-tip="moveEarlierTip"><i class="fas fa-arrow-left"></i></button>
+                                <button type="button" class="block-action move-later" data-i18n-tip="moveLaterTip"><i class="fas fa-arrow-right"></i></button>
+                                <button type="button" class="block-action remove-block" data-i18n-tip="removeTip"><i class="fas fa-xmark"></i></button>
                             </div>
-                            <select id="bell-section-b" class="form-select form-select-sm bell-select" data-tip="Bell at the end of the block">
-                                <option value="0">Off</option>
-                                <option value="1" selected>1 ring</option>
-                                <option value="2">2 rings</option>
-                                <option value="3">3 rings</option>
-                                <option value="4">4 rings</option>
-                            </select>
+                            <input type="text" id="section-b-label" class="form-control section-name" data-default-name="sectionB" value="Section B" maxlength="100" data-i18n-aria="blockName">
+                            <div class="time-input-container">
+                                <button type="button" class="time-input-button" data-action="decrement" tabindex="-1" data-i18n-tip="shorterTip"><i class="fas fa-minus"></i></button>
+                                <input type="text" id="section-b" class="form-control time-input" value="00:00:10" placeholder="HH:MM:SS" autocomplete="off" spellcheck="false">
+                                <button type="button" class="time-input-button" data-action="increment" tabindex="-1" data-i18n-tip="longerTip"><i class="fas fa-plus"></i></button>
+                            </div>
+                            <div class="bell-setting">
+                                <div class="bell-header">
+                                    <label class="bell-label" for="bell-section-b"><i class="fa-solid fa-bell-concierge"></i> <span class="bell-text" data-i18n="endBell">End bell</span></label>
+                                    <button type="button" class="btn btn-sm preview-btn" data-i18n-tip="previewTip"><i class="fas fa-play"></i> <span class="preview-text" data-i18n="preview">Preview</span></button>
+                                </div>
+                                <select id="bell-section-b" class="form-select form-select-sm bell-select" data-i18n-tip="bellTip">
+                                    <option value="0">Off</option>
+                                    <option value="1" selected>1 ring</option>
+                                    <option value="2">2 rings</option>
+                                    <option value="3">3 rings</option>
+                                    <option value="4">4 rings</option>
+                                </select>
+                            </div>
+                            <input type="color" id="section-b-color" class="form-control section-color" data-i18n-tip="colorTip" value="#cce8b5">
                         </div>
-                        <input type="color" id="section-b-color" class="form-control section-color" data-tip="Block color" value="#cce8b5" aria-label="Section B color">
                     </div>
 
                     <div class="setting-group" data-section="section-c">
-                        <span class="drag-handle" data-tip="Drag to reorder" aria-hidden="true"><i class="fas fa-grip-vertical"></i></span>
-                        <div class="block-actions">
-                            <button type="button" class="block-action move-earlier" data-tip="Move earlier"><i class="fas fa-arrow-left"></i></button>
-                            <button type="button" class="block-action move-later" data-tip="Move later"><i class="fas fa-arrow-right"></i></button>
-                            <button type="button" class="block-action remove-block" data-tip="Remove"><i class="fas fa-xmark"></i></button>
-                        </div>
-                        <input type="text" id="section-c-label" class="form-control section-name" value="Section C" maxlength="100" aria-label="Block name">
-                        <div class="time-input-container">
-                            <button type="button" class="time-input-button" data-action="decrement" tabindex="-1" data-tip="Shorter (hold to repeat)" aria-label="Decrease"><i class="fas fa-minus"></i></button>
-                            <input type="text" id="section-c" class="form-control time-input" value="00:00:10" placeholder="HH:MM:SS" autocomplete="off" spellcheck="false" aria-label="Section C duration">
-                            <button type="button" class="time-input-button" data-action="increment" tabindex="-1" data-tip="Longer (hold to repeat)" aria-label="Increase"><i class="fas fa-plus"></i></button>
-                        </div>
-                        <div class="bell-setting">
-                            <div class="bell-header">
-                                <label class="bell-label" for="bell-section-c"><i class="fa-solid fa-bell-concierge"></i> <span class="bell-text">End bell</span></label>
-                                <button type="button" class="btn btn-sm preview-btn" data-tip="Preview the bell" aria-label="Preview the Section C bell"><i class="fas fa-play"></i> <span class="preview-text">Preview</span></button>
+                        <h2 class="block-heading">
+                            <button type="button" class="block-summary" aria-expanded="true" aria-controls="panel-section-c">
+                                <span class="summary-name"></span>
+                                <span class="summary-time"></span>
+                                <span class="summary-bell"><i class="fa-solid fa-bell-concierge" aria-hidden="true"></i><span></span></span>
+                                <i class="fas fa-chevron-down summary-chevron" aria-hidden="true"></i>
+                            </button>
+                        </h2>
+                        <div class="block-panel" id="panel-section-c">
+                            <span class="drag-handle" data-i18n-tip="dragTip" aria-hidden="true"><i class="fas fa-grip-vertical"></i></span>
+                            <div class="block-actions">
+                                <button type="button" class="block-action move-earlier" data-i18n-tip="moveEarlierTip"><i class="fas fa-arrow-left"></i></button>
+                                <button type="button" class="block-action move-later" data-i18n-tip="moveLaterTip"><i class="fas fa-arrow-right"></i></button>
+                                <button type="button" class="block-action remove-block" data-i18n-tip="removeTip"><i class="fas fa-xmark"></i></button>
                             </div>
-                            <select id="bell-section-c" class="form-select form-select-sm bell-select" data-tip="Bell at the end of the block">
-                                <option value="0">Off</option>
-                                <option value="1" selected>1 ring</option>
-                                <option value="2">2 rings</option>
-                                <option value="3">3 rings</option>
-                                <option value="4">4 rings</option>
-                            </select>
+                            <input type="text" id="section-c-label" class="form-control section-name" data-default-name="sectionC" value="Section C" maxlength="100" data-i18n-aria="blockName">
+                            <div class="time-input-container">
+                                <button type="button" class="time-input-button" data-action="decrement" tabindex="-1" data-i18n-tip="shorterTip"><i class="fas fa-minus"></i></button>
+                                <input type="text" id="section-c" class="form-control time-input" value="00:00:10" placeholder="HH:MM:SS" autocomplete="off" spellcheck="false">
+                                <button type="button" class="time-input-button" data-action="increment" tabindex="-1" data-i18n-tip="longerTip"><i class="fas fa-plus"></i></button>
+                            </div>
+                            <div class="bell-setting">
+                                <div class="bell-header">
+                                    <label class="bell-label" for="bell-section-c"><i class="fa-solid fa-bell-concierge"></i> <span class="bell-text" data-i18n="endBell">End bell</span></label>
+                                    <button type="button" class="btn btn-sm preview-btn" data-i18n-tip="previewTip"><i class="fas fa-play"></i> <span class="preview-text" data-i18n="preview">Preview</span></button>
+                                </div>
+                                <select id="bell-section-c" class="form-select form-select-sm bell-select" data-i18n-tip="bellTip">
+                                    <option value="0">Off</option>
+                                    <option value="1" selected>1 ring</option>
+                                    <option value="2">2 rings</option>
+                                    <option value="3">3 rings</option>
+                                    <option value="4">4 rings</option>
+                                </select>
+                            </div>
+                            <input type="color" id="section-c-color" class="form-control section-color" data-i18n-tip="colorTip" value="#ffe4a8">
                         </div>
-                        <input type="color" id="section-c-color" class="form-control section-color" data-tip="Block color" value="#ffe4a8" aria-label="Section C color">
                     </div>
 
                     <div class="setting-group" data-section="section-d">
-                        <span class="drag-handle" data-tip="Drag to reorder" aria-hidden="true"><i class="fas fa-grip-vertical"></i></span>
-                        <div class="block-actions">
-                            <button type="button" class="block-action move-earlier" data-tip="Move earlier"><i class="fas fa-arrow-left"></i></button>
-                            <button type="button" class="block-action move-later" data-tip="Move later"><i class="fas fa-arrow-right"></i></button>
-                            <button type="button" class="block-action remove-block" data-tip="Remove"><i class="fas fa-xmark"></i></button>
-                        </div>
-                        <input type="text" id="section-d-label" class="form-control section-name" value="&#x231b; Ending" maxlength="100" aria-label="Block name">
-                        <div class="time-input-container">
-                            <button type="button" class="time-input-button" data-action="decrement" tabindex="-1" data-tip="Shorter (hold to repeat)" aria-label="Decrease"><i class="fas fa-minus"></i></button>
-                            <input type="text" id="section-d" class="form-control time-input" value="00:00:05" placeholder="HH:MM:SS" autocomplete="off" spellcheck="false" aria-label="Ending duration">
-                            <button type="button" class="time-input-button" data-action="increment" tabindex="-1" data-tip="Longer (hold to repeat)" aria-label="Increase"><i class="fas fa-plus"></i></button>
-                        </div>
-                        <div class="bell-setting">
-                            <div class="bell-header">
-                                <label class="bell-label" for="bell-section-d"><i class="fa-solid fa-bell-concierge"></i> <span class="bell-text">End bell</span></label>
-                                <button type="button" class="btn btn-sm preview-btn" data-tip="Preview the bell" aria-label="Preview the Ending bell"><i class="fas fa-play"></i> <span class="preview-text">Preview</span></button>
+                        <h2 class="block-heading">
+                            <button type="button" class="block-summary" aria-expanded="true" aria-controls="panel-section-d">
+                                <span class="summary-name"></span>
+                                <span class="summary-time"></span>
+                                <span class="summary-bell"><i class="fa-solid fa-bell-concierge" aria-hidden="true"></i><span></span></span>
+                                <i class="fas fa-chevron-down summary-chevron" aria-hidden="true"></i>
+                            </button>
+                        </h2>
+                        <div class="block-panel" id="panel-section-d">
+                            <span class="drag-handle" data-i18n-tip="dragTip" aria-hidden="true"><i class="fas fa-grip-vertical"></i></span>
+                            <div class="block-actions">
+                                <button type="button" class="block-action move-earlier" data-i18n-tip="moveEarlierTip"><i class="fas fa-arrow-left"></i></button>
+                                <button type="button" class="block-action move-later" data-i18n-tip="moveLaterTip"><i class="fas fa-arrow-right"></i></button>
+                                <button type="button" class="block-action remove-block" data-i18n-tip="removeTip"><i class="fas fa-xmark"></i></button>
                             </div>
-                            <select id="bell-section-d" class="form-select form-select-sm bell-select" data-tip="Bell at the end of the block">
-                                <option value="0">Off</option>
-                                <option value="1">1 ring</option>
-                                <option value="2" selected>2 rings</option>
-                                <option value="3">3 rings</option>
-                                <option value="4">4 rings</option>
-                            </select>
+                            <input type="text" id="section-d-label" class="form-control section-name" data-default-name="sectionEnding" value="&#x231b; Ending" maxlength="100" data-i18n-aria="blockName">
+                            <div class="time-input-container">
+                                <button type="button" class="time-input-button" data-action="decrement" tabindex="-1" data-i18n-tip="shorterTip"><i class="fas fa-minus"></i></button>
+                                <input type="text" id="section-d" class="form-control time-input" value="00:00:05" placeholder="HH:MM:SS" autocomplete="off" spellcheck="false">
+                                <button type="button" class="time-input-button" data-action="increment" tabindex="-1" data-i18n-tip="longerTip"><i class="fas fa-plus"></i></button>
+                            </div>
+                            <div class="bell-setting">
+                                <div class="bell-header">
+                                    <label class="bell-label" for="bell-section-d"><i class="fa-solid fa-bell-concierge"></i> <span class="bell-text" data-i18n="endBell">End bell</span></label>
+                                    <button type="button" class="btn btn-sm preview-btn" data-i18n-tip="previewTip"><i class="fas fa-play"></i> <span class="preview-text" data-i18n="preview">Preview</span></button>
+                                </div>
+                                <select id="bell-section-d" class="form-select form-select-sm bell-select" data-i18n-tip="bellTip">
+                                    <option value="0">Off</option>
+                                    <option value="1">1 ring</option>
+                                    <option value="2" selected>2 rings</option>
+                                    <option value="3">3 rings</option>
+                                    <option value="4">4 rings</option>
+                                </select>
+                            </div>
+                            <input type="color" id="section-d-color" class="form-control section-color" data-i18n-tip="colorTip" value="#ffc4ab">
                         </div>
-                        <input type="color" id="section-d-color" class="form-control section-color" data-tip="Block color" value="#ffc4ab" aria-label="Ending color">
                     </div>
                 </div>
             </div>
         </section>
 
         <footer class="footer-wrapper">
-            <span id="keyboard-shortcuts"><kbd>Space</kbd> to start/stop/resume<span class="sep">|</span><kbd>Enter</kbd> to toggle fullscreen<span class="sep">|</span></span>
-            <span>Five Block Timer v0.2.1<span class="sep">|</span>Created by Yoichiro HASEBE<span class="sep">|</span><a href="https://github.com/yohasebe/five-block-timer" target="_blank" rel="noopener">README</a></span>
+            <span id="keyboard-shortcuts"><kbd data-i18n="keySpace">Space</kbd> <span data-i18n="footerSpace">to start/stop/resume</span><span class="sep">|</span><kbd data-i18n="keyEnter">Enter</kbd> <span data-i18n="footerEnter">to toggle fullscreen</span><span class="sep">|</span></span>
+            <span>Five Block Timer v0.3.0<span class="footer-author"><span class="sep">|</span><span data-i18n="createdBy">Created by</span> Yoichiro HASEBE</span><span class="sep">|</span><a href="https://github.com/yohasebe/five-block-timer" target="_blank" rel="noopener">README</a></span>
         </footer>
 
-        <script src="js/script.js?v=0.2.1"></script>
+        <script src="js/i18n.js?v=0.3.0"></script>
+        <script src="js/lang/en.js?v=0.3.0"></script>
+        <script src="js/lang/ja.js?v=0.3.0"></script>
+        <script src="js/lang/zh-Hans.js?v=0.3.0"></script>
+        <script src="js/lang/zh-Hant.js?v=0.3.0"></script>
+        <script src="js/lang/ko.js?v=0.3.0"></script>
+        <script src="js/lang/es.js?v=0.3.0"></script>
+        <script src="js/lang/fr.js?v=0.3.0"></script>
+        <script src="js/lang/de.js?v=0.3.0"></script>
+        <script src="js/lang/pt.js?v=0.3.0"></script>
+        <script src="js/script.js?v=0.3.0"></script>
     </body>
 </html>

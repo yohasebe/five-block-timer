@@ -5,12 +5,15 @@ const STORAGE_KEY = 'five-block-timer';
 const STORAGE_VERSION = 1;
 const SIDE_LAYOUT_QUERY = window.matchMedia('(min-width: 1100px)');
 const NARROW_QUERY = window.matchMedia('(max-width: 768px)');
+// Touch phones fold the blocks: narrow, or held sideways with little height
+const TOUCH_QUERY = window.matchMedia('(hover: none) and (pointer: coarse)');
+const SHORT_LANDSCAPE_QUERY = window.matchMedia('(orientation: landscape) and (max-height: 500px) and (max-width: 1000px)');
 const MAX_DURATION = 23 * 3600 + 59 * 60 + 59;
 const TICK_INTERVAL = 100;
 const STATUS_DISPLAY = {
-    paused: { label: 'Paused', color: '#adb8c1' },
-    finished: { label: '\u{1F3C1} Time is up', color: '#f9dbd9' },
-    empty: { label: 'No sections enabled', color: '#c0c0c0' }
+    paused: { labelKey: 'statusPaused', color: '#adb8c1' },
+    finished: { labelKey: 'statusFinished', color: '#f9dbd9' },
+    empty: { labelKey: 'statusEmpty', color: '#c0c0c0' }
 };
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -24,11 +27,17 @@ const sections = SECTION_KEYS.map(key => {
         group,
         enableInput: byId(`enable-${key}`),
         toggleLabel: group.querySelector('.toggle-label'),
+        summaryButton: group.querySelector('.block-summary'),
+        summaryName: group.querySelector('.summary-name'),
+        summaryTime: group.querySelector('.summary-time'),
+        summaryBell: group.querySelector('.summary-bell'),
+        panel: group.querySelector('.block-panel'),
         dragHandle: group.querySelector('.drag-handle'),
         moveEarlierButton: group.querySelector('.move-earlier'),
         moveLaterButton: group.querySelector('.move-later'),
         removeButton: group.querySelector('.remove-block'),
         labelInput: byId(`${key}-label`),
+        defaultNameKey: byId(`${key}-label`).dataset.defaultName,
         timeInput: byId(key),
         stepButtons: group.querySelectorAll('.time-input-button'),
         bellSelect: byId(`bell-${key}`),
@@ -53,6 +62,9 @@ let order = programBlocks.slice();
 const timeline = () => [beforeStart, ...order];
 const blockName = block => block.labelInput.value.trim() || block.labelInput.defaultValue;
 const removedBlocks = () => programBlocks.filter(block => !order.includes(block));
+// A name still at its default in any language follows the interface language
+const isDefaultName = (block, name) => Object.values(LANGUAGES)
+    .some(language => language.strings[block.defaultNameKey] === name.trim());
 
 const mainContent = document.querySelector('.main-content');
 const timerContainer = byId('timer-container');
@@ -89,6 +101,9 @@ let showSubTimer = true;
 let isSwapped = false;
 let progressSegments = [];
 let layoutChoice = 'auto';
+let languageChoice = 'auto';
+// On touch phones, the one block open for editing (the others show only their summary row)
+let openSection = null;
 let undoEntry = null;
 
 // ---------- Time formatting and parsing ----------
@@ -145,10 +160,11 @@ function onSettingsChanged() {
     readSettings();
     sections.forEach(section => section.group.style.setProperty('--section-color', section.color));
     startButton.disabled = totalTime === 0;
-    const program = `Program ${formatTime(totalTime - beforeStart.duration)}`;
+    const program = t('summaryProgram', { time: formatTime(totalTime - beforeStart.duration) });
     programSummary.textContent = beforeStart.duration > 0
-        ? `Before start ${formatTime(beforeStart.duration)} + ${program}`
+        ? `${t('summaryBeforeStart', { time: formatTime(beforeStart.duration) })} + ${program}`
         : program;
+    updateSummaries();
     buildProgressBar();
     render();
     saveSettings();
@@ -158,16 +174,16 @@ function onSettingsChanged() {
 function refreshControls() {
     const locked = timerState !== 'idle';
     beforeStart.enableInput.disabled = locked;
-    beforeStart.toggleLabel.textContent = beforeStart.enableInput.checked ? 'Enabled' : 'Disabled';
+    beforeStart.toggleLabel.textContent = t(beforeStart.enableInput.checked ? 'enabled' : 'disabled');
     beforeStart.group.classList.toggle('is-disabled', !beforeStart.enableInput.checked);
     sections.forEach(section => {
         const name = blockName(section);
-        section.timeInput.setAttribute('aria-label', `${name} duration`);
-        section.bellSelect.setAttribute('aria-label', `${name} end bell`);
-        section.previewButton.setAttribute('aria-label', `Preview the ${name} bell`);
-        section.colorInput.setAttribute('aria-label', `${name} color`);
+        section.timeInput.setAttribute('aria-label', t('durationOf', { name }));
+        section.bellSelect.setAttribute('aria-label', t('bellOf', { name }));
+        section.previewButton.setAttribute('aria-label', t('previewOf', { name }));
+        section.colorInput.setAttribute('aria-label', t('colorOf', { name }));
         section.stepButtons.forEach(button => {
-            button.setAttribute('aria-label', `${button.dataset.action === 'increment' ? 'Increase' : 'Decrease'} ${name} duration`);
+            button.setAttribute('aria-label', t(button.dataset.action === 'increment' ? 'increaseOf' : 'decreaseOf', { name }));
         });
     });
     order.forEach((block, index) => {
@@ -176,13 +192,14 @@ function refreshControls() {
         block.moveLaterButton.disabled = locked || index === order.length - 1;
         block.removeButton.disabled = locked || order.length === 1;
         block.dragHandle.hidden = locked || order.length === 1;
-        block.moveEarlierButton.setAttribute('aria-label', `Move ${name} earlier`);
-        block.moveLaterButton.setAttribute('aria-label', `Move ${name} later`);
-        block.removeButton.setAttribute('aria-label', `Remove ${name}`);
+        block.moveEarlierButton.setAttribute('aria-label', t('moveEarlierOf', { name }));
+        block.moveLaterButton.setAttribute('aria-label', t('moveLaterOf', { name }));
+        block.removeButton.setAttribute('aria-label', t('removeOf', { name }));
     });
+    sections.forEach(section => { section.summaryButton.disabled = locked; });
     addBlockButton.disabled = locked || order.length === MAX_PROGRAM_BLOCKS;
     undoButton.disabled = locked || !undoEntry;
-    undoButton.dataset.tip = undoEntry ? `Undo: ${undoEntry.label}` : 'Nothing to undo';
+    undoButton.dataset.tip = undoEntry ? t('undoTip', { action: undoEntry.label() }) : t('nothingToUndo');
     defaultsButton.disabled = locked;
     sections.forEach(section => {
         const off = locked || (section === beforeStart && !section.enableInput.checked);
@@ -232,6 +249,13 @@ function stopHold() {
 
 // Tab through labels, then times, then colors, then sounds
 function setCustomTabOrder() {
+    // Folded cards are visited in page order: each summary row, then the open card's fields
+    if (document.body.classList.contains('compact-blocks')) {
+        sections.forEach(section => {
+            ['labelInput', 'timeInput', 'colorInput', 'bellSelect'].forEach(field => section[field].removeAttribute('tabindex'));
+        });
+        return;
+    }
     let tabIndex = 1;
     ['labelInput', 'timeInput', 'colorInput', 'bellSelect'].forEach(field => {
         timeline().forEach(section => { section[field].tabIndex = tabIndex++; });
@@ -261,7 +285,8 @@ function applySettings(settings) {
             return;
         }
         if (typeof saved.name === 'string' && section !== beforeStart) {
-            section.labelInput.value = saved.name.slice(0, section.labelInput.maxLength);
+            const name = saved.name.slice(0, section.labelInput.maxLength);
+            section.labelInput.value = isDefaultName(section, name) ? section.labelInput.defaultValue : name;
         }
         if (Number.isInteger(saved.time) && saved.time >= 0 && saved.time <= MAX_DURATION) {
             section.lastValidTime = saved.time;
@@ -294,7 +319,8 @@ function saveSettings() {
         localStorage.setItem(STORAGE_KEY, JSON.stringify({
             version: STORAGE_VERSION,
             settings: captureSettings(),
-            layout: layoutChoice
+            layout: layoutChoice,
+            language: languageChoice
         }));
     } catch (error) {
         // Storage can be unavailable (private browsing, disabled); the page keeps working without it
@@ -313,6 +339,9 @@ function loadSavedState() {
         if (['auto', 'side', 'stacked'].includes(saved.layout)) {
             layoutChoice = saved.layout;
         }
+        if (saved.language === 'auto' || Object.prototype.hasOwnProperty.call(LANGUAGES, saved.language)) {
+            languageChoice = saved.language;
+        }
     } catch (error) {
         // Unreadable saved data: start from the defaults
     }
@@ -330,6 +359,7 @@ function placeBlocks() {
         block.group.hidden = true;
         mainSettingsGroup.appendChild(block.group);
     });
+    refreshFolding();
 }
 
 function announce(message) {
@@ -337,7 +367,9 @@ function announce(message) {
 }
 
 
-// Runs a change to the blocks that Undo can reverse; focusAfterUndo names where focus returns.
+// Runs a change to the blocks that Undo can reverse; label gives its name, built when shown so that
+// it follows the current language,
+// and focusAfterUndo names where focus returns.
 // Consecutive changes with the same mergeKey are undone together.
 function changeBlocks(label, change, focusAfterUndo, mergeKey) {
     closeAddBlockMenu();
@@ -369,8 +401,8 @@ function undo() {
     setCustomTabOrder();
     refreshControls();
     onSettingsChanged();
-    focusAfterUndo().focus();
-    announce(`${label} undone`);
+    focusVisible(focusAfterUndo());
+    announce(t('announceUndone', { action: label() }));
 }
 
 function moveBlock(block, direction) {
@@ -379,13 +411,13 @@ function moveBlock(block, direction) {
     if (target < 0 || target >= order.length) {
         return;
     }
-    changeBlocks(`Move ${blockName(block)}`, () => {
+    changeBlocks(() => t('actionMove', { name: blockName(block) }), () => {
         order.splice(index, 1);
         order.splice(target, 0, block);
     }, () => block.labelInput);
     const button = direction < 0 ? block.moveEarlierButton : block.moveLaterButton;
     (button.disabled ? (direction < 0 ? block.moveLaterButton : block.moveEarlierButton) : button).focus();
-    announce(`${blockName(block)} moved to position ${target + 1} of ${order.length}`);
+    announce(t('announceMoved', { name: blockName(block), position: target + 1, count: order.length }));
 }
 
 // ---------- Dragging a block by its grip ----------
@@ -517,10 +549,10 @@ function endCardDrag(commit) {
         placeBlocks();
         return;
     }
-    changeBlocks(`Move ${blockName(block)}`, () => {
+    changeBlocks(() => t('actionMove', { name: blockName(block) }), () => {
         order.splice(0, order.length, ...working);
     }, () => block.labelInput);
-    announce(`${blockName(block)} moved to position ${target + 1} of ${order.length}`);
+    announce(t('announceMoved', { name: blockName(block), position: target + 1, count: order.length }));
 }
 
 function removeBlock(block) {
@@ -528,12 +560,15 @@ function removeBlock(block) {
         return;
     }
     const index = order.indexOf(block);
-    changeBlocks(`Remove ${blockName(block)}`, () => {
+    changeBlocks(() => t('actionRemove', { name: blockName(block) }), () => {
         order.splice(index, 1);
+        if (openSection === block) {
+            openSection = null;
+        }
     }, () => block.labelInput);
     const neighbour = order[Math.min(index, order.length - 1)];
-    (neighbour.removeButton.disabled ? neighbour.labelInput : neighbour.removeButton).focus();
-    announce(`${blockName(block)} removed. Undo is available.`);
+    focusVisible(neighbour.removeButton.disabled ? neighbour.labelInput : neighbour.removeButton);
+    announce(t('announceRemoved', { name: blockName(block) }));
 }
 
 function addBlock(block) {
@@ -541,16 +576,17 @@ function addBlock(block) {
         closeAddBlockMenu();
         return;
     }
-    changeBlocks(`Add ${blockName(block)}`, () => {
+    changeBlocks(() => t('actionAdd', { name: blockName(block) }), () => {
         order.push(block);
     }, () => addBlockButton);
+    openBlock(block);
     block.labelInput.focus();
-    announce(`${blockName(block)} added at the end`);
+    announce(t('announceAdded', { name: blockName(block) }));
 }
 
 function restoreDefaults() {
-    changeBlocks('Restore defaults', () => applySettings(DEFAULT_SETTINGS), () => defaultsButton);
-    announce('Default blocks restored. Undo is available.');
+    changeBlocks(() => t('actionRestore'), () => applySettings(DEFAULT_SETTINGS), () => defaultsButton);
+    announce(t('announceRestored'));
 }
 
 // One removed block is added straight away; with more, a menu lets the user choose
@@ -590,13 +626,135 @@ function closeAddBlockMenu() {
 // ---------- Layout ----------
 
 function applyLayout() {
-    const side = !NARROW_QUERY.matches
+    const compact = TOUCH_QUERY.matches && (NARROW_QUERY.matches || SHORT_LANDSCAPE_QUERY.matches);
+    const side = !NARROW_QUERY.matches && !compact
         && (layoutChoice === 'side' || (layoutChoice === 'auto' && SIDE_LAYOUT_QUERY.matches));
+    // Cards and the bar change size, so a drag in progress would drop in the wrong place
+    endCardDrag(false);
+    cancelBoundaryDrag();
+    const wasCompact = document.body.classList.contains('compact-blocks');
+    const focused = sections.find(section => section.group.contains(document.activeElement));
+    const onSummary = Boolean(focused) && focused.summaryButton === document.activeElement;
+    if (compact && !wasCompact) {
+        // The card being edited stays open
+        openSection = focused && !onSummary ? focused : null;
+    }
+    document.body.classList.toggle('compact-blocks', compact);
+    document.body.classList.toggle('short-landscape', compact && SHORT_LANDSCAPE_QUERY.matches);
     document.body.classList.toggle('layout-side', side);
-    document.body.classList.toggle('settings-list', side || NARROW_QUERY.matches);
+    document.body.classList.toggle('settings-list', side || compact || NARROW_QUERY.matches);
+    refreshFolding();
+    setCustomTabOrder();
+    // Leaving the folded list hides the summary rows; focus moves to the same card's first field
+    if (!compact && wasCompact && onSummary) {
+        const field = focused === beforeStart ? beforeStart.enableInput : focused.labelInput;
+        (field.disabled ? [startButton, stopButton, resumeButton, resetButton].find(button => !button.hidden) : field).focus();
+    }
     layoutButtons.forEach(button => {
         button.setAttribute('aria-pressed', button.dataset.layout === layoutChoice);
     });
+}
+
+// ---------- Folded blocks (touch phones) ----------
+
+// Shows each card's fields only when it is the open one; elsewhere every card is open
+function refreshFolding() {
+    const compact = document.body.classList.contains('compact-blocks');
+    sections.forEach(section => {
+        const open = !compact || section === openSection;
+        section.panel.hidden = !open;
+        section.group.classList.toggle('is-collapsed', !open);
+        section.summaryButton.setAttribute('aria-expanded', open);
+    });
+}
+
+function openBlock(section) {
+    if (document.body.classList.contains('compact-blocks') && openSection !== section) {
+        openSection = section;
+        refreshFolding();
+    }
+}
+
+function closeBlocks() {
+    if (openSection) {
+        openSection = null;
+        refreshFolding();
+    }
+}
+
+// Focuses element, or the summary row of its card when the card is folded
+function focusVisible(element) {
+    const section = sections.find(candidate => candidate.group.contains(element));
+    (section && section.panel.hidden ? section.summaryButton : element).focus();
+}
+
+// Name, length and bell of each block for its summary row
+function updateSummaries() {
+    sections.forEach(section => {
+        const name = blockName(section);
+        const time = section === beforeStart && !section.enableInput.checked
+            ? t('disabled')
+            : formatTime(section.lastValidTime);
+        const bells = Number(section.bellSelect.value);
+        section.summaryName.textContent = name;
+        section.summaryTime.textContent = time;
+        section.summaryBell.firstElementChild.className = `fa-solid ${bells > 0 ? 'fa-bell-concierge' : 'fa-bell-slash'}`;
+        section.summaryBell.lastElementChild.textContent = bells > 0 ? bells : '';
+        section.summaryButton.setAttribute('aria-label', t('blockSummary', {
+            name,
+            time,
+            bell: t(bells > 0 ? `rings${bells}` : 'bellOff')
+        }));
+    });
+}
+
+sections.forEach(section => {
+    section.summaryButton.addEventListener('click', () => {
+        if (cardDrag || boundaryDrag) {
+            return;
+        }
+        if (openSection === section) {
+            closeBlocks();
+        } else {
+            openBlock(section);
+        }
+    });
+});
+
+// ---------- Language ----------
+
+const languageSelect = byId('language-select');
+
+languageSelect.replaceChildren(
+    new Option('', 'auto'),
+    ...Object.entries(LANGUAGES).map(([code, language]) => {
+        const option = new Option(language.name, code);
+        option.lang = code;
+        return option;
+    })
+);
+
+// Shows the interface in the chosen language, or in the browser's language when the choice is auto
+function applyLanguage() {
+    currentLanguage = languageChoice === 'auto' ? detectLanguage() : languageChoice;
+    document.documentElement.lang = currentLanguage;
+    translatePage();
+    languageSelect.options[0].textContent = t('languageAuto');
+    languageSelect.value = languageChoice;
+    // Before start cannot be renamed; the other blocks keep a name the user has changed
+    sections.forEach(section => {
+        const input = section.labelInput;
+        const followsLanguage = section === beforeStart || isDefaultName(section, input.value);
+        input.defaultValue = t(section.defaultNameKey);
+        if (followsLanguage) {
+            input.value = input.defaultValue;
+        }
+        Array.from(section.bellSelect.options).forEach(option => {
+            option.textContent = t(option.value === '0' ? 'bellOff' : `rings${option.value}`);
+        });
+    });
+    updateViewButtons();
+    refreshControls();
 }
 
 // ---------- Sound ----------
@@ -813,6 +971,7 @@ function setState(state) {
         closeAddBlockMenu();
         endCardDrag(false);
         cancelBoundaryDrag();
+        closeBlocks();
     }
     startButton.hidden = state !== 'idle';
     stopButton.hidden = state !== 'running';
@@ -867,23 +1026,23 @@ function timerLines(seconds, status) {
         return {
             label: textLine(status.label),
             main: timeLine(`+${formatTime(Math.floor(overtimeMs / 1000))}`),
-            sub: captionLine('Program', formatTime(totalTime - beforeStartTime)),
+            sub: captionLine(t('program'), formatTime(totalTime - beforeStartTime)),
             overtime: true
         };
     }
     if (seconds < beforeStartTime) {
         const next = sectionAt(beforeStartTime);
         return {
-            label: textLine(timerState === 'running' ? 'Starting in' : status.label),
+            label: textLine(timerState === 'running' ? t('startingIn') : status.label),
             main: timeLine(formatTime(beforeStartTime - seconds)),
-            sub: next ? captionLine('Next', next.name, 'text') : []
+            sub: next ? captionLine(t('next'), next.name, 'text') : []
         };
     }
     const elapsed = formatTime(seconds - beforeStartTime);
     const left = formatTime(totalTime - seconds);
     return isSwapped
-        ? { label: textLine(status.label), main: timeLine(`-${left}`), sub: captionLine('Elapsed', elapsed) }
-        : { label: textLine(status.label), main: timeLine(elapsed), sub: captionLine('Time left', left) };
+        ? { label: textLine(status.label), main: timeLine(`-${left}`), sub: captionLine(t('elapsed'), elapsed) }
+        : { label: textLine(status.label), main: timeLine(elapsed), sub: captionLine(t('timeLeft'), left) };
 }
 
 const FONT_FAMILIES = {
@@ -938,9 +1097,9 @@ function render() {
     const seconds = Math.floor(elapsedMs / 1000);
     let status;
     if (totalTime === 0) {
-        status = STATUS_DISPLAY.empty;
+        status = { label: t(STATUS_DISPLAY.empty.labelKey), color: STATUS_DISPLAY.empty.color };
     } else if (STATUS_DISPLAY[timerState]) {
-        status = STATUS_DISPLAY[timerState];
+        status = { label: t(STATUS_DISPLAY[timerState].labelKey), color: STATUS_DISPLAY[timerState].color };
     } else {
         const section = sectionAt(seconds) || order[order.length - 1];
         status = { label: section.name, color: section.color };
@@ -1027,6 +1186,7 @@ function buildProgressBar(preview = null) {
         label.textContent = point.label;
         label.addEventListener('click', () => {
             if (!point.target.timeInput.disabled) {
+                openBlock(point.target);
                 point.target.timeInput.focus();
             }
         });
@@ -1082,8 +1242,8 @@ function placeBoundaryHandle(spec, durationOf) {
         };
         handle.boundary = boundary;
         handle.setAttribute('aria-label', spec.right
-            ? `Time split between ${blockName(spec.left)} and ${blockName(spec.right)}`
-            : `Length of ${blockName(spec.left)}`);
+            ? t('splitBetween', { left: blockName(spec.left), right: blockName(spec.right) })
+            : t('lengthOf', { name: blockName(spec.left) }));
         handle.addEventListener('pointerdown', event => startBoundaryDrag(event, boundary));
         handle.addEventListener('keydown', event => onBoundaryKey(event, boundary));
     }
@@ -1129,7 +1289,9 @@ function commitBoundary(boundary, value, mergeKey) {
         return;
     }
     const durations = boundaryDurations(boundary, value);
-    changeBlocks(right ? `Adjust ${blockName(left)} and ${blockName(right)}` : `Adjust ${blockName(left)}`, () => {
+    changeBlocks(() => (right
+        ? t('actionAdjustTwo', { left: blockName(left), right: blockName(right) })
+        : t('actionAdjust', { name: blockName(left) })), () => {
         durations.forEach((seconds, block) => {
             block.lastValidTime = seconds;
             block.timeInput.value = formatTimeInput(seconds);
@@ -1291,9 +1453,21 @@ function toggleFullscreen() {
 function handleFullscreenChange() {
     const isFullscreen = Boolean(fullscreenElement());
     document.body.classList.toggle('fullscreen-mode', isFullscreen);
+    updateViewButtons();
+}
+
+// Icons, tooltips and names of the swap, sub-timer and fullscreen buttons for their current state
+function updateViewButtons() {
+    const isFullscreen = Boolean(fullscreenElement());
+    swapButton.setAttribute('aria-pressed', isSwapped);
+    swapButton.dataset.tip = t(isSwapped ? 'swapShowElapsed' : 'swapShowLeft');
+    swapButton.setAttribute('aria-label', swapButton.dataset.tip);
+    toggleSubTimerButton.innerHTML = `<i class="fas fa-${showSubTimer ? 'eye' : 'eye-slash'}"></i>`;
+    toggleSubTimerButton.dataset.tip = t(showSubTimer ? 'subTimerHide' : 'subTimerShow');
+    toggleSubTimerButton.setAttribute('aria-label', toggleSubTimerButton.dataset.tip);
     fullscreenButton.innerHTML = `<i class="fas fa-${isFullscreen ? 'compress' : 'expand'}"></i>`;
-    fullscreenButton.dataset.tip = isFullscreen ? 'Exit fullscreen (Enter)' : 'Fullscreen (Enter)';
-    fullscreenButton.setAttribute('aria-label', isFullscreen ? 'Exit fullscreen' : 'Fullscreen');
+    fullscreenButton.dataset.tip = t(isFullscreen ? 'exitFullscreenTip' : 'fullscreenTip');
+    fullscreenButton.setAttribute('aria-label', t(isFullscreen ? 'exitFullscreen' : 'fullscreen'));
 }
 
 document.addEventListener('fullscreenchange', handleFullscreenChange);
@@ -1383,24 +1557,45 @@ fullscreenButton.addEventListener('click', toggleFullscreen);
 
 swapButton.addEventListener('click', () => {
     isSwapped = !isSwapped;
-    swapButton.setAttribute('aria-pressed', isSwapped);
-    const label = isSwapped ? 'Show elapsed time in large digits' : 'Show time left in large digits';
-    swapButton.dataset.tip = label;
-    swapButton.setAttribute('aria-label', label);
+    updateViewButtons();
     render();
     // Before start and the overtime count look the same either way, so say when the swap shows
     if (!showsProgramTime()) {
-        showNote(swapButton, isSwapped ? 'Time left will be in large digits once the program starts' : 'Elapsed time will be in large digits once the program starts');
+        showNote(swapButton, t(isSwapped ? 'swapNoteLeft' : 'swapNoteElapsed'));
     }
 });
 
 toggleSubTimerButton.addEventListener('click', () => {
     showSubTimer = !showSubTimer;
-    toggleSubTimerButton.innerHTML = `<i class="fas fa-${showSubTimer ? 'eye' : 'eye-slash'}"></i>`;
-    const label = showSubTimer ? 'Hide the small line under the time' : 'Show the small line under the time';
-    toggleSubTimerButton.dataset.tip = label;
-    toggleSubTimerButton.setAttribute('aria-label', label);
+    updateViewButtons();
     render();
+});
+
+// Redraws everything in the new language; the progress bar is rebuilt, so a focused handle gets its focus back
+function changeLanguage() {
+    const focusedHandle = document.activeElement && document.activeElement.closest('.boundary-handle');
+    hideTip();
+    closeAddBlockMenu();
+    endCardDrag(false);
+    cancelBoundaryDrag();
+    announce('');
+    applyLanguage();
+    onSettingsChanged();
+    if (focusedHandle) {
+        focusBoundary(focusedHandle.dataset.id);
+    }
+}
+
+languageSelect.addEventListener('change', () => {
+    languageChoice = languageSelect.value;
+    changeLanguage();
+});
+
+// A change in the browser's languages shows when the choice is auto
+window.addEventListener('languagechange', () => {
+    if (languageChoice === 'auto') {
+        changeLanguage();
+    }
 });
 
 beforeStart.enableInput.addEventListener('change', () => {
@@ -1480,8 +1675,9 @@ layoutButtons.forEach(button => {
         saveSettings();
     });
 });
-SIDE_LAYOUT_QUERY.addEventListener('change', applyLayout);
-NARROW_QUERY.addEventListener('change', applyLayout);
+[SIDE_LAYOUT_QUERY, NARROW_QUERY, TOUCH_QUERY, SHORT_LANDSCAPE_QUERY].forEach(query => {
+    query.addEventListener('change', applyLayout);
+});
 
 sections.forEach(section => {
     section.labelInput.addEventListener('input', () => {
@@ -1531,9 +1727,9 @@ sections.forEach(section => {
 
 window.addEventListener('blur', stopHold);
 
-// Settings and layout controls and links keep their own Space and Enter behaviour
+// Settings, layout and language controls and links keep their own Space and Enter behaviour
 function keepsOwnKeys(element) {
-    return element instanceof Element && Boolean(element.closest('#settings, #layout-switch, a'));
+    return element instanceof Element && Boolean(element.closest('#settings, #header-controls, a'));
 }
 
 document.addEventListener('keydown', event => {
@@ -1575,6 +1771,7 @@ sections.forEach(section => {
 });
 const DEFAULT_SETTINGS = captureSettings();
 loadSavedState();
+applyLanguage();
 applyLayout();
 setCustomTabOrder();
 onSettingsChanged();

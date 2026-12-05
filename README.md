@@ -18,9 +18,11 @@ Five Block Timer is a web timer for talks, exams, and work sessions. A program h
 - **Time left** and **elapsed** displays that can be swapped
 - An **overtime** count after the program ends
 - **Layouts** for laptop and wide screens, and a single column on phones
+- On phones, blocks **fold into one-line rows** showing name, length, and bell; tap a row to edit it
 - A **fullscreen mode** for presenting
-- **Keyboard shortcuts** for starting, stopping, and fullscreen
+- **Keyboard shortcuts** for starting, pausing, and fullscreen
 - **Tooltips** on every control
+- Interface in **English, Japanese, Chinese (Simplified and Traditional), Korean, Spanish, French, German, and Portuguese**, following the browser's language
 - Settings **saved in the browser** and restored on the next visit
 
 ## Usage
@@ -41,12 +43,14 @@ Five Block Timer is a web timer for talks, exams, and work sessions. A program h
    - "Blocks left" puts the blocks in a column beside the timer.
    - "Blocks below" puts them in a row under the timer.
    - "Auto" uses "Blocks left" on wide windows.
+   - On phones the blocks are always listed under the timer, each folded into one row. Tap a row to open it for editing; the grip, arrow, and × buttons appear in the open block.
+9. Choose the language from the menu at the top right. "Auto" follows the browser's language and uses English when the browser's language is not available.
 
 ### Running the timer
 
 1. Click "Start" or press the spacebar.
-2. Use "Stop", "Resume", and "Reset" while the timer runs.
-3. The swap button switches the large digits between time left and elapsed time. The eye button shows or hides the small line under the time.
+2. Use "Pause", "Resume", and "Reset" while the timer runs.
+3. The swap button switches the large digits between time left and elapsed time. The eye button shows only the digits, or the labels and details as well.
 4. After the last block ends, the timer counts overtime in red until you press "Reset".
 
 The blocks cannot be edited while the timer is running.
@@ -55,8 +59,8 @@ The blocks cannot be edited while the timer is running.
 
 - **Spacebar**:
   - When the timer is not running: starts the timer
-  - When the timer is running: stops the timer
-  - When the timer is stopped: resumes the timer
+  - When the timer is running: pauses the timer
+  - When the timer is paused: resumes the timer
   - When the timer has finished (counting overtime): resets the timer
 - **Enter**: toggles fullscreen mode
 - **Up / Down arrows** (in a time field): adjust the time by one second (one minute with Shift)

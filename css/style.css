@@ -6,6 +6,9 @@
     --text-muted: #5f6873;
     --border: #d3d8de;
     --accent: #ff6b6b;
+    --selected-bg: #e7f1ff;
+    --selected-border: #86b7fe;
+    --selected-text: #0a58ca;
     --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.08);
     --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.10), 0 2px 6px rgba(15, 23, 42, 0.06);
 }
@@ -29,6 +32,28 @@ body {
     padding: 14px 24px 0;
 }
 
+#header-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.language-picker {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+
+.language-picker select {
+    width: auto;
+    border-color: var(--border);
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+
 #layout-switch .btn {
     border: 1px solid var(--border);
     background-color: var(--surface);
@@ -45,9 +70,11 @@ body {
 }
 
 #layout-switch .btn[aria-pressed="true"] {
-    background-color: var(--text);
-    border-color: var(--text);
-    color: #ffffff;
+    position: relative;
+    z-index: 1;
+    background-color: var(--selected-bg);
+    border-color: var(--selected-border);
+    color: var(--selected-text);
 }
 
 h1 {
@@ -390,9 +417,9 @@ h1 img {
 }
 
 #button-container .btn-icon[aria-pressed="true"] {
-    background-color: var(--text);
-    border-color: var(--text);
-    color: #ffffff;
+    background-color: var(--selected-bg);
+    border-color: var(--selected-border);
+    color: var(--selected-text);
 }
 
 /* Settings */
@@ -586,9 +613,19 @@ h1 img {
     user-select: none;
 }
 
-.setting-group > .block-actions,
-.setting-group > .form-switch {
+.block-panel > .block-actions,
+.block-panel > .form-switch {
     grid-area: tools;
+}
+
+/* The fields of a card take part in the card's grid; on touch phones the panel folds away */
+.block-panel {
+    display: contents;
+}
+
+.block-panel[hidden],
+.block-heading {
+    display: none;
 }
 
 .section-name {
@@ -1039,7 +1076,7 @@ button:disabled {
     display: none;
 }
 
-.settings-list .setting-group > .form-switch {
+.settings-list .block-panel > .form-switch {
     justify-content: flex-end;
 }
 
@@ -1082,7 +1119,7 @@ body.layout-side h1 {
     padding: 18px 0 0 var(--side-gutter);
 }
 
-body.layout-side #layout-switch {
+body.layout-side #header-controls {
     grid-area: switch;
     justify-self: end;
     align-self: start;
@@ -1138,7 +1175,8 @@ body.layout-side .footer-wrapper {
 }
 
 @media (max-width: 768px) {
-    #layout-switch {
+    #layout-switch,
+    .language-picker .fa-globe {
         display: none;
     }
 
@@ -1165,4 +1203,135 @@ body.layout-side .footer-wrapper {
             "grip bell bell"
             "grip color tools";
     }
+}
+
+/* Touch phones: each block folds into one row; tapping the row opens it for editing */
+body.compact-blocks #layout-switch {
+    display: none;
+}
+
+body.compact-blocks .setting-group {
+    grid-template-areas:
+        "summary summary summary summary"
+        "grip name name name"
+        "grip time time time"
+        "grip bell color tools";
+}
+
+/* A folded card is all summary row, so the whole row can be tapped */
+body.compact-blocks .setting-group.is-collapsed {
+    display: block;
+    padding: 0;
+}
+
+body.compact-blocks .block-heading {
+    display: block;
+    grid-area: summary;
+    margin: 0;
+    font-size: 1rem;
+    font-weight: normal;
+}
+
+body.compact-blocks .is-collapsed .block-summary {
+    min-height: 44px;
+    padding: 0 12px;
+}
+
+.block-summary:disabled {
+    color: var(--text);
+}
+
+.block-summary:disabled .summary-chevron {
+    visibility: hidden;
+}
+
+.block-summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 36px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    text-align: left;
+}
+
+.summary-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.summary-time {
+    font-family: 'Roboto Mono', monospace;
+    font-weight: 600;
+}
+
+.summary-bell {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    min-width: 2.4em;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+}
+
+.summary-chevron {
+    color: var(--text-muted);
+    transition: transform 0.2s;
+}
+
+.block-summary[aria-expanded="true"] .summary-chevron {
+    transform: rotate(180deg);
+}
+
+@media (max-width: 400px) {
+    body.compact-blocks .setting-group {
+        grid-template-areas:
+            "summary summary summary"
+            "grip name name"
+            "grip time time"
+            "grip bell bell"
+            "grip color tools";
+    }
+}
+
+/* Touch phones held sideways: the timer and its buttons fit in the first screen */
+body.short-landscape #header {
+    padding: 6px 16px 0;
+}
+
+body.short-landscape h1 {
+    font-size: 1.1rem;
+}
+
+body.short-landscape h1 img {
+    width: 22px;
+    height: 22px;
+}
+
+body.short-landscape .main-content {
+    margin-top: 0;
+}
+
+body.short-landscape:not(.fullscreen-mode) #timer-container {
+    max-width: min(560px, max(240px, calc((100dvh - 215px) * 16 / 7)));
+    min-height: 0;
+}
+
+body.short-landscape:not(.fullscreen-mode) #progress-bar-container {
+    margin: 34px 0 30px;
+}
+
+.footer-author {
+    white-space: nowrap;
+}
+
+body.short-landscape .footer-author {
+    display: none;
 }

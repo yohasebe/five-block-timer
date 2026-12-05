@@ -854,6 +854,10 @@ const timeLine = text => [[text, 'time']];
 const textLine = text => [[text, 'text']];
 const captionLine = (caption, value, style = 'time') => [[`${caption} `, 'caption'], [value, style]];
 
+function showsProgramTime() {
+    return totalTime > 0 && timerState !== 'finished' && Math.floor(elapsedMs / 1000) >= beforeStart.duration;
+}
+
 function timerLines(seconds, status) {
     const beforeStartTime = beforeStart.duration;
     if (totalTime === 0) {
@@ -1304,15 +1308,15 @@ tooltip.setAttribute('role', 'tooltip');
 let tipTarget = null;
 let tipTimer = null;
 
-function showTip(target) {
+function showTip(target, text = target.dataset.tip) {
     clearTimeout(tipTimer);
-    if (!target.isConnected || !target.dataset.tip) {
+    if (!target.isConnected || !text) {
         return;
     }
     tipTarget = target;
     // Fullscreen shows only the fullscreen element and what is inside it
     (fullscreenElement() || document.body).appendChild(tooltip);
-    tooltip.textContent = target.dataset.tip;
+    tooltip.textContent = text;
     tooltip.classList.add('is-visible');
     const rect = target.getBoundingClientRect();
     const tip = tooltip.getBoundingClientRect();
@@ -1321,6 +1325,12 @@ function showTip(target) {
     const above = rect.top - tip.height - margin;
     tooltip.style.left = `${left}px`;
     tooltip.style.top = `${above >= margin ? above : rect.bottom + margin}px`;
+}
+
+// Shows a short message at the target for a few seconds
+function showNote(target, text) {
+    showTip(target, text);
+    tipTimer = setTimeout(hideTip, 3000);
 }
 
 function hideTip() {
@@ -1378,6 +1388,10 @@ swapButton.addEventListener('click', () => {
     swapButton.dataset.tip = label;
     swapButton.setAttribute('aria-label', label);
     render();
+    // Before start and the overtime count look the same either way, so say when the swap shows
+    if (!showsProgramTime()) {
+        showNote(swapButton, isSwapped ? 'Time left will be in large digits once the program starts' : 'Elapsed time will be in large digits once the program starts');
+    }
 });
 
 toggleSubTimerButton.addEventListener('click', () => {

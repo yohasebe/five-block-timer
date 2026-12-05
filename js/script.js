@@ -1,1196 +1,1567 @@
-// Check if the device is iOS
-function isIOS() {
-    return /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
-}
+'use strict';
 
-// Check if the device is a Mac
-function isMac() {
-    return /Macintosh/.test(navigator.userAgent) && !window.MSStream;
-}
+const SECTION_KEYS = ['countdown', 'section-a', 'section-b', 'section-c', 'section-d'];
+const STORAGE_KEY = 'five-block-timer';
+const STORAGE_VERSION = 1;
+const SIDE_LAYOUT_QUERY = window.matchMedia('(min-width: 1100px)');
+const NARROW_QUERY = window.matchMedia('(max-width: 768px)');
+const MAX_DURATION = 23 * 3600 + 59 * 60 + 59;
+const TICK_INTERVAL = 100;
+const STATUS_DISPLAY = {
+    paused: { label: 'Paused', color: '#adb8c1' },
+    finished: { label: '\u{1F3C1} Time is up', color: '#f9dbd9' },
+    empty: { label: 'No sections enabled', color: '#c0c0c0' }
+};
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
-// Check if the browser is Safari
-function isSafari() {
-    return /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
-}
+const byId = id => document.getElementById(id);
 
-document.querySelectorAll('.time-input').forEach(input => {
-    input.type = 'text';
-    // input.pattern = '^([0-1][0-9]|2[0-3]):([0-5][0-9]):([0-5][0-9])$';
-    input.placeholder = 'HH:MM:SS';
+// Every block, whether in use or removed. Defaults live in the HTML.
+const sections = SECTION_KEYS.map(key => {
+    const group = document.querySelector(`.setting-group[data-section="${key}"]`);
+    return {
+        key,
+        group,
+        enableInput: byId(`enable-${key}`),
+        toggleLabel: group.querySelector('.toggle-label'),
+        dragHandle: group.querySelector('.drag-handle'),
+        moveEarlierButton: group.querySelector('.move-earlier'),
+        moveLaterButton: group.querySelector('.move-later'),
+        removeButton: group.querySelector('.remove-block'),
+        labelInput: byId(`${key}-label`),
+        timeInput: byId(key),
+        stepButtons: group.querySelectorAll('.time-input-button'),
+        bellSelect: byId(`bell-${key}`),
+        previewButton: group.querySelector('.preview-btn'),
+        colorInput: byId(`${key}-color`),
+        bells: 0,
+        lastValidTime: 0,
+        duration: 0,
+        name: '',
+        color: ''
+    };
 });
+// The block before the program's 00:00; it is switched on and off, never removed or moved
+const beforeStart = sections[0];
+const programBlocks = sections.slice(1);
+const MAX_PROGRAM_BLOCKS = programBlocks.length;
+const blockByKey = key => programBlocks.find(block => block.key === key);
 
-let isFullscreen = false;
+// Program blocks in use, in playback order; the others are removed and can be added back
+let order = programBlocks.slice();
 
-// Audio variables
-let audio0;
-let audio1;
-let audio2;
-let audio3;
-let audio4;
+const timeline = () => [beforeStart, ...order];
+const blockName = block => block.labelInput.value.trim() || block.labelInput.defaultValue;
+const removedBlocks = () => programBlocks.filter(block => !order.includes(block));
 
-// Initialize audio
-function initAudio() {
-    audio0 = new Audio('assets/audio/beep.mp3');
-    audio0.load();
-    audio1 = new Audio('assets/audio/bell-x1.mp3');
-    audio1.load();
-    audio2 = new Audio('assets/audio/bell-x2.mp3');
-    audio2.load();
-    audio3 = new Audio('assets/audio/bell-x3.mp3');
-    audio3.load();
-    audio4 = new Audio('assets/audio/bell-x4.mp3');
-    audio4.load();
-}
+const mainContent = document.querySelector('.main-content');
+const timerContainer = byId('timer-container');
+const svgContainer = byId('svg-timer-container');
+const progressBar = byId('progress-bar');
+const progressTrack = byId('progress-track');
+const progressMarkers = byId('progress-markers');
+const progressNow = byId('progress-now');
+const startButton = byId('start-btn');
+const stopButton = byId('stop-btn');
+const resumeButton = byId('resume-btn');
+const resetButton = byId('reset-btn');
+const swapButton = byId('swap-timer-btn');
+const toggleSubTimerButton = byId('toggle-sub-timer-btn');
+const fullscreenButton = byId('fullscreen-btn');
+const programSummary = byId('program-summary');
+const mainSettingsGroup = document.querySelector('.main-settings-group');
+const addBlockButton = byId('add-block-btn');
+const addBlockMenu = byId('add-block-menu');
+const undoButton = byId('undo-btn');
+const defaultsButton = byId('defaults-btn');
+const announcer = byId('announcer');
+const layoutButtons = document.querySelectorAll('#layout-switch [data-layout]');
 
-// Timer state
+// Timer state: 'idle' | 'running' | 'paused' | 'finished' (counting overtime)
 let timerState = 'idle';
-
-// Update timer state
-function updateTimerState(newState) {
-    timerState = newState;
-    let sectionLabelText = '';
-    let backgroundColor = '';
-    
-    if (newState === 'idle') {
-        showStartButton();
-        const firstEnabledSection = getFirstEnabledSection();
-        sectionLabelText = firstEnabledSection.label;
-        backgroundColor = firstEnabledSection.color;
-    } else {
-        // 他の状態の処理（変更なし）
-        switch (newState) {
-            case 'running':
-                showStopButton();
-                sectionLabelText = getCurrentSectionLabel(elapsedTime);
-                backgroundColor = getSectionColor(elapsedTime);
-                break;
-            case 'paused':
-                showResetAndResumeButtons();
-                sectionLabelText = 'Paused';
-                backgroundColor = '#adb8c1';
-                break;
-            case 'finished':
-                showResetButton();
-                backgroundColor = '#f9dbd9';
-                sectionLabelText = '&#x1f3c1; Time is up';
-                elapsedTime = totalTime;
-                stopButton.style.display = 'none';
-                break;
-        }
-    }
-    
-    timerContainer.style.backgroundColor = backgroundColor;
-    updateTimerDisplays(elapsedTime, sectionLabelText);
-    updateProgressBar(elapsedTime);
-}
-let holdInterval;
-let holdTimeout;
-
-function getFirstEnabledSection() {
-    if (document.getElementById('enable-countdown').checked && countdownBefore > 0) {
-        return {
-            label: sectionNames.countdownBefore,
-            color: sectionColors.countdownBefore
-        };
-    } else if (document.getElementById('enable-section-a').checked && sectionA > 0) {
-        return {
-            label: sectionNames.sectionA,
-            color: sectionColors.sectionA
-        };
-    } else if (document.getElementById('enable-section-b').checked && sectionB > 0) {
-        return {
-            label: sectionNames.sectionB,
-            color: sectionColors.sectionB
-        };
-    } else if (document.getElementById('enable-section-c').checked && sectionC > 0) {
-        return {
-            label: sectionNames.sectionC,
-            color: sectionColors.sectionC
-        };
-    } else if (document.getElementById('enable-section-d').checked && sectionD > 0) {
-        return {
-            label: sectionNames.sectionD,
-            color: sectionColors.sectionD
-        };
-    } else {
-        return {
-            label: 'No sections enabled',
-            color: '#c0c0c0'
-        };
-    }
-}
-
-function startHold(action, inputElement) {
-    if (action === 'increment') {
-        incrementTime(inputElement);
-    } else if (action === 'decrement') {
-        decrementTime(inputElement);
-    }
-    validateTimeInput(inputElement);
-    updateSettings();
-
-    holdTimeout = setTimeout(() => {
-        holdInterval = setInterval(() => {
-            if (action === 'increment') {
-                incrementTime(inputElement);
-            } else if (action === 'decrement') {
-                decrementTime(inputElement);
-            }
-            validateTimeInput(inputElement);
-            updateSettings();
-        }, 100);
-    }, 500);
-}
-
-function stopHold() {
-    clearTimeout(holdTimeout);
-    clearInterval(holdInterval);
-}
-
-// Timer variables
-let timerInterval;
-let countdownInterval;
-let startTime;
-let isRunning = false;
-let elapsedTime = 0;
-let isCountingDown = false;
-let isSwapped = false;
-
-// DOM elements
-const timerDisplay = document.getElementById('timer');
-const subTimerDisplay = document.getElementById('sub-timer');
-const progressBar = document.getElementById('progress-bar');
-const startButton = document.getElementById('start-btn');
-const stopButton = document.getElementById('stop-btn');
-const resetButton = document.getElementById('reset-btn');
-const resumeButton = document.getElementById('resume-btn');
-const toggleSubTimerBtn = document.getElementById('toggle-sub-timer-btn');
-const swapTimerBtn = document.getElementById('swap-timer-btn');
-const sectionLabel = document.getElementById('section-label');
-const timerContainer = document.getElementById('timer-container');
-const startTimeLabel = document.getElementById('start-time-label');
-const endTimeLabel = document.getElementById('end-time-label');
-
-// Timer section durations
-let countdownBefore = 5;
-let sectionA = 10;
-let sectionB = 10;
-let sectionC = 10;
-let sectionD = 5;
-let totalTime = countdownBefore + sectionA + sectionB + sectionC + sectionD;
-
-// Section names and colors
-const sectionNames = {
-    countdownBefore: '&#x23f1; Countdown',
-    sectionA: 'Section A',
-    sectionB: 'Section B',
-    sectionC: 'Section C',
-    sectionD: '&#x231b; Ending'
-};
-
-const sectionColors = {
-    countdownBefore: '#a8b8f7',
-    sectionA: '#94e3fe',
-    sectionB: '#cce8b5',
-    sectionC: '#ffe4a8',
-    sectionD: '#ffc4ab'
-};
-
+let totalTime = 0;
+let elapsedMs = 0;
+let overtimeMs = 0;
+let startedAt = 0;
+let lastSecond = 0;
+let tickTimer = null;
 let showSubTimer = true;
+let isSwapped = false;
+let progressSegments = [];
+let layoutChoice = 'auto';
+let undoEntry = null;
 
-// Format seconds to MM:SS or HH:MM:SS
+// ---------- Time formatting and parsing ----------
+
+const pad = n => String(n).padStart(2, '0');
+
+// Seconds to MM:SS, or HH:MM:SS when an hour or longer
 function formatTime(seconds) {
     const hours = Math.floor(seconds / 3600);
     const minutes = Math.floor((seconds % 3600) / 60);
     const secs = seconds % 60;
-    if (hours > 0) {
-        return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-    } else {
-        return `${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-    }
+    return hours > 0 ? `${pad(hours)}:${pad(minutes)}:${pad(secs)}` : `${pad(minutes)}:${pad(secs)}`;
 }
 
-// Format time input to HH:MM:SS
+// Seconds to HH:MM:SS
 function formatTimeInput(seconds) {
-    const hours = Math.floor(seconds / 3600);
-    const minutes = Math.floor((seconds % 3600) / 60);
-    const secs = seconds % 60;
-    return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    return `${pad(Math.floor(seconds / 3600))}:${pad(Math.floor((seconds % 3600) / 60))}:${pad(seconds % 60)}`;
 }
 
-// Parse time input from HH:MM:SS
-function parseTimeInput(timeString) {
-    const [hours, minutes, seconds] = timeString.split(':').map(Number);
+// HH:MM:SS (full-width digits and "：" or "." as separators also accepted) to seconds, or null
+function parseDuration(text) {
+    const normalized = text.trim()
+        .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+        .replace(/[：.]/g, ':');
+    const match = normalized.match(/^(\d{1,2}):(\d{1,2}):(\d{1,2})$/);
+    if (!match) {
+        return null;
+    }
+    const [hours, minutes, seconds] = match.slice(1).map(Number);
+    if (hours > 23 || minutes > 59 || seconds > 59) {
+        return null;
+    }
     return hours * 3600 + minutes * 60 + seconds;
 }
 
-// Increment time input
-function incrementTime(inputElement) {
-    let [hours, minutes, seconds] = inputElement.value.split(':').map(Number);
-    seconds += 1;
-    if (seconds >= 60) {
-        minutes += Math.floor(seconds / 60);
-        seconds %= 60;
-    }
-    if (minutes >= 60) {
-        hours += Math.floor(minutes / 60);
-        minutes %= 60;
-    }
-    hours = Math.min(hours, 23);
-    inputElement.value = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-}
+// ---------- Settings ----------
 
-function decrementTime(inputElement) {
-    let [hours, minutes, seconds] = inputElement.value.split(':').map(Number);
-    seconds -= 1;
-    if (seconds < 0) {
-        minutes -= 1;
-        seconds = 59;
-    }
-    if (minutes < 0) {
-        hours -= 1;
-        minutes = 59;
-    }
-    hours = Math.max(hours, 0);
-    minutes = Math.max(minutes, 0);
-    seconds = Math.max(seconds, 0);
-
-    inputElement.value = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-}
-
-function getCurrentSectionLabel(elapsedTime) {
-    if (countdownBefore > 0 && elapsedTime < countdownBefore) {
-        return sectionNames.countdownBefore;
-    } else if (elapsedTime < countdownBefore + sectionA) {
-        return sectionNames.sectionA;
-    } else if (elapsedTime < countdownBefore + sectionA + sectionB) {
-        return sectionNames.sectionB;
-    } else if (elapsedTime < countdownBefore + sectionA + sectionB + sectionC) {
-        return sectionNames.sectionC;
-    } else if (elapsedTime < totalTime) {
-        return sectionNames.sectionD;
-    } else {
-        return '&#x1f3c1; Time is up';
-    }
-}
-
-// Update timer container color based on current section
-function updateTimerContainerColor(elapsedTime) {
-    let sectionLabelText = getCurrentSectionLabel(elapsedTime);
-    if (countdownBefore > 0 && elapsedTime < countdownBefore) {
-        timerContainer.style.backgroundColor = sectionColors.countdownBefore;
-    } else if (sectionA > 0 && elapsedTime < countdownBefore + sectionA) {
-        timerContainer.style.backgroundColor = sectionColors.sectionA;
-    } else if (sectionB > 0 && elapsedTime < countdownBefore + sectionA + sectionB) {
-        timerContainer.style.backgroundColor = sectionColors.sectionB;
-    } else if (sectionC > 0 && elapsedTime < countdownBefore + sectionA + sectionB + sectionC) {
-        timerContainer.style.backgroundColor = sectionColors.sectionC;
-    } else if (sectionD > 0 && elapsedTime < totalTime) {
-        timerContainer.style.backgroundColor = sectionColors.sectionD;
-    }
-    updateTimerDisplays(elapsedTime, sectionLabelText);
-}
-
-let sections;
-// Update progress bar
-function updateProgressBar(elapsedTime) {
-    progressBar.innerHTML = '';
-    let currentTime = 0;
-    sections = [
-        { name: 'countdownBefore', duration: countdownBefore },
-        { name: 'sectionA', duration: sectionA },
-        { name: 'sectionB', duration: sectionB },
-        { name: 'sectionC', duration: sectionC },
-        { name: 'sectionD', duration: sectionD }
-    ];
-
+function readSettings() {
     sections.forEach(section => {
-        if (section.duration > 0) {
-            const sectionElement = document.createElement('div');
-            sectionElement.className = 'progress-section';
-            sectionElement.style.backgroundColor = sectionColors[section.name];
-            sectionElement.style.left = `${(currentTime / totalTime) * 100}%`;
-            
-            const sectionWidth = (section.duration / totalTime) * 100;
-            const progressWidth = Math.min(Math.max((elapsedTime - currentTime) / section.duration, 0), 1) * sectionWidth;
-            sectionElement.style.width = `${progressWidth}%`;
-
-            progressBar.appendChild(sectionElement);
-            currentTime += section.duration;
+        const parsed = parseDuration(section.timeInput.value);
+        if (parsed !== null) {
+            section.lastValidTime = parsed;
         }
+        const inUse = section === beforeStart ? section.enableInput.checked : order.includes(section);
+        section.duration = inUse ? section.lastValidTime : 0;
+        section.name = section.labelInput.value.trim() || section.labelInput.defaultValue;
+        section.color = section.colorInput.value;
+        section.bells = Number(section.bellSelect.value);
     });
-
-    if (elapsedTime >= totalTime) {
-        const lastSection = progressBar.lastElementChild;
-        if (lastSection) {
-            lastSection.style.width = `${100 - parseFloat(lastSection.style.left)}%`;
-        }
-    }
-
-    updateMarkers();
+    totalTime = timeline().reduce((sum, section) => sum + section.duration, 0);
 }
 
-// Start the timer
-function startTimer() {
-    startTime = Date.now() - elapsedTime * 1000; 
-    updateTimerState('running');
-    timerInterval = setInterval(() => {
-        const previousElapsedTime = elapsedTime;
-        elapsedTime = Math.min(Math.floor((Date.now() - startTime) / 1000), totalTime);
-        
-        if (elapsedTime !== previousElapsedTime) {
-            const sectionLabelText = getCurrentSectionLabel(elapsedTime);
-            updateTimerDisplays(elapsedTime, sectionLabelText);
-            updateProgressBar(elapsedTime);
-            updateTimerContainerColor(elapsedTime);
-            checkSectionEnd(elapsedTime);
-        }
-        
-        if (elapsedTime >= totalTime) {
-            clearInterval(timerInterval);
-            updateTimerState('finished');
-            if (document.getElementById('sound-section-d').checked) {
-                playSound("section-d");
-            }
-        }
-    }, 100); 
+function onSettingsChanged() {
+    readSettings();
+    sections.forEach(section => section.group.style.setProperty('--section-color', section.color));
+    startButton.disabled = totalTime === 0;
+    const program = `Program ${formatTime(totalTime - beforeStart.duration)}`;
+    programSummary.textContent = beforeStart.duration > 0
+        ? `Before start ${formatTime(beforeStart.duration)} + ${program}`
+        : program;
+    buildProgressBar();
+    render();
+    saveSettings();
 }
 
-// Check if a section has ended and play sound if needed
-function checkSectionEnd(elapsedTime) {
-    const sections = [
-        { name: 'countdown', duration: countdownBefore },
-        { name: 'section-a', duration: sectionA },
-        { name: 'section-b', duration: sectionB },
-        { name: 'section-c', duration: sectionC },
-        { name: 'section-d', duration: sectionD }
-    ];
+// Enables only what can be changed in the current state
+function refreshControls() {
+    const locked = timerState !== 'idle';
+    beforeStart.enableInput.disabled = locked;
+    beforeStart.toggleLabel.textContent = beforeStart.enableInput.checked ? 'Enabled' : 'Disabled';
+    beforeStart.group.classList.toggle('is-disabled', !beforeStart.enableInput.checked);
+    sections.forEach(section => {
+        const name = blockName(section);
+        section.timeInput.setAttribute('aria-label', `${name} duration`);
+        section.bellSelect.setAttribute('aria-label', `${name} end bell`);
+        section.previewButton.setAttribute('aria-label', `Preview the ${name} bell`);
+        section.colorInput.setAttribute('aria-label', `${name} color`);
+        section.stepButtons.forEach(button => {
+            button.setAttribute('aria-label', `${button.dataset.action === 'increment' ? 'Increase' : 'Decrease'} ${name} duration`);
+        });
+    });
+    order.forEach((block, index) => {
+        const name = blockName(block);
+        block.moveEarlierButton.disabled = locked || index === 0;
+        block.moveLaterButton.disabled = locked || index === order.length - 1;
+        block.removeButton.disabled = locked || order.length === 1;
+        block.dragHandle.hidden = locked || order.length === 1;
+        block.moveEarlierButton.setAttribute('aria-label', `Move ${name} earlier`);
+        block.moveLaterButton.setAttribute('aria-label', `Move ${name} later`);
+        block.removeButton.setAttribute('aria-label', `Remove ${name}`);
+    });
+    addBlockButton.disabled = locked || order.length === MAX_PROGRAM_BLOCKS;
+    undoButton.disabled = locked || !undoEntry;
+    undoButton.dataset.tip = undoEntry ? `Undo: ${undoEntry.label}` : 'Nothing to undo';
+    defaultsButton.disabled = locked;
+    sections.forEach(section => {
+        const off = locked || (section === beforeStart && !section.enableInput.checked);
+        section.labelInput.disabled = off || section === beforeStart;
+        [section.timeInput, section.colorInput, section.bellSelect, ...section.stepButtons]
+            .forEach(control => { control.disabled = off; });
+        section.previewButton.disabled = off || Number(section.bellSelect.value) === 0;
+    });
+}
 
-    let currentTime = 0;
-    for (let i = 0; i < sections.length; i++) {
-        currentTime += sections[i].duration;
-        if (elapsedTime === currentTime) {
-            const soundElementId = `sound-${sections[i].name}`;
-            if (document.getElementById(soundElementId).checked) {
-                playSound(sections[i].name);
-            }
+function setTime(section, seconds) {
+    clearUndo();
+    section.lastValidTime = Math.min(Math.max(seconds, 0), MAX_DURATION);
+    section.timeInput.value = formatTimeInput(section.lastValidTime);
+    section.timeInput.classList.remove('is-invalid');
+    onSettingsChanged();
+}
+
+// Moves the time by one step, snapping to multiples of the step
+function stepTime(section, direction, step) {
+    const current = section.lastValidTime;
+    const next = direction > 0
+        ? Math.floor(current / step) * step + step
+        : Math.ceil(current / step) * step - step;
+    setTime(section, next);
+}
+
+let holdTimer = null;
+
+function startHold(section, direction) {
+    stopHold();
+    stepTime(section, direction, 1);
+    let repeats = 0;
+    const repeat = () => {
+        repeats++;
+        const step = repeats > 40 ? 60 : repeats > 15 ? 10 : 1;
+        stepTime(section, direction, step);
+        holdTimer = setTimeout(repeat, 100);
+    };
+    holdTimer = setTimeout(repeat, 500);
+}
+
+function stopHold() {
+    clearTimeout(holdTimer);
+    holdTimer = null;
+}
+
+// Tab through labels, then times, then colors, then sounds
+function setCustomTabOrder() {
+    let tabIndex = 1;
+    ['labelInput', 'timeInput', 'colorInput', 'bellSelect'].forEach(field => {
+        timeline().forEach(section => { section[field].tabIndex = tabIndex++; });
+    });
+}
+
+// ---------- Saved settings ----------
+
+function captureSettings() {
+    const blockSettings = section => ({
+        name: section.labelInput.value,
+        time: section.lastValidTime,
+        color: section.colorInput.value,
+        bells: Number(section.bellSelect.value)
+    });
+    return {
+        beforeStart: { enabled: beforeStart.enableInput.checked, ...blockSettings(beforeStart) },
+        blocks: Object.fromEntries(programBlocks.map(block => [block.key, blockSettings(block)])),
+        order: order.map(block => block.key)
+    };
+}
+
+// Applies saved settings, keeping the current value of anything missing or invalid
+function applySettings(settings) {
+    const applyBlock = (section, saved) => {
+        if (!saved || typeof saved !== 'object') {
             return;
         }
-    }
-}
-
-function updateTimerDisplays(elapsedTime, sectionLabelText) {
-    let mainTimerContent, subTimerContent;
-
-    if (elapsedTime >= totalTime) {
-        mainTimerContent = formatTime(totalTime - countdownBefore);
-        subTimerContent = '00:00';
-    } else if (countdownBefore > 0 && elapsedTime < countdownBefore) {
-        mainTimerContent = `-${formatTime(countdownBefore - elapsedTime)}`;
-        subTimerContent = 'Ready';
-    } else {
-        mainTimerContent = formatTime(elapsedTime - countdownBefore);
-        subTimerContent = `-${formatTime(totalTime - elapsedTime)}`;
-    }
-
-    if (!sectionLabelText) {
-        sectionLabelText = getCurrentSectionLabel(elapsedTime);
-    }
-
-    updateSVGTimer(mainTimerContent, subTimerContent, sectionLabelText, isFullscreen);
-}
-
-// End the timer
-function endTimer() {
-    clearInterval(timerInterval);
-    elapsedTime = totalTime;
-    updateTimerState('finished');
-    checkSectionEnd(elapsedTime);
-}
-
-// Start countdown (for both before and after)
-function startCountdown(duration, isBeforeCountdown) {
-    isCountingDown = true;
-    let countdown = duration;
-    updateTimerState('running');
-    countdownInterval = setInterval(() => {
-        elapsedTime++;
-        countdown--;
-        const currentSectionLabel = getCurrentSectionLabel(elapsedTime);
-        updateTimerDisplays(isBeforeCountdown ? elapsedTime : totalTime - countdown, currentSectionLabel);
-        updateProgressBar(elapsedTime);
-        if (countdown <= 0) {
-            clearInterval(countdownInterval);
-            isCountingDown = false;
-            if (isBeforeCountdown) {
-                if (document.getElementById('sound-countdown').checked) {
-                    playSound("countdown");
-                }
-                startTimer();
-            } else {
-                updateTimerState('finished');
-            }
+        if (typeof saved.name === 'string' && section !== beforeStart) {
+            section.labelInput.value = saved.name.slice(0, section.labelInput.maxLength);
         }
-    }, 1000);
-}
-
-// Start timing
-function startTiming() {
-    initAudio();
-    // Remove the playSound('start') from here
-
-    clearInterval(timerInterval);
-    clearInterval(countdownInterval);
-    elapsedTime = 0;
-    isCountingDown = false;
-
-    if (countdownBefore > 0) {
-        startCountdown(countdownBefore, true);
-    } else {
-        startTimer();
-    }
-    updateTimerState('running');
-    disableSettings();
-    setTimeInputButtonsState(true);
-}
-
-// End timing
-function endTiming() {
-    clearInterval(timerInterval);
-    clearInterval(countdownInterval);
-    updateTimerState('paused');
-    setTimeInputButtonsState(true);
-}
-
-// Resume timing
-function resumeTiming() {
-    playSound('start');
-    if (elapsedTime < countdownBefore) {
-        startCountdown(countdownBefore - elapsedTime, true);
-    } else if (elapsedTime >= totalTime - sectionD) {
-        startCountdown(totalTime - elapsedTime, false);
-    } else {
-        startTimer();
-    }
-    disableSettings();
-    setTimeInputButtonsState(true);
-}
-
-// Reset timing
-function resetTiming() {
-    clearInterval(timerInterval);
-    clearInterval(countdownInterval);
-    elapsedTime = 0;
-    isCountingDown = false;
-    updateTimerState('idle');
-    enableSettings();
-    setTimeInputButtonsState(false);
-}
-
-// Show start button
-function showStartButton() {
-    startButton.style.display = 'inline-block';
-    stopButton.style.display = 'none';
-    resetButton.style.display = 'none';
-    resumeButton.style.display = 'none';
-    toggleSubTimerBtn.style.display = 'inline-block';
-    swapTimerBtn.style.display = 'inline-block';
-}
-
-// Show stop button
-function showStopButton() {
-    startButton.style.display = 'none';
-    stopButton.style.display = 'inline-block';
-    resetButton.style.display = 'none';
-    resumeButton.style.display = 'none';
-    toggleSubTimerBtn.style.display = 'inline-block';
-    swapTimerBtn.style.display = 'inline-block';
-}
-
-// Show reset button
-function showResetButton() {
-    startButton.style.display = 'none';
-    stopButton.style.display = 'none';
-    resetButton.style.display = 'inline-block';
-    resumeButton.style.display = 'none';
-    toggleSubTimerBtn.style.display = 'inline-block';
-    swapTimerBtn.style.display = 'inline-block';
-    disableSettings();
-}
-
-// Show reset and resume buttons
-function showResetAndResumeButtons() {
-    startButton.style.display = 'none';
-    stopButton.style.display = 'none';
-    resetButton.style.display = 'inline-block';
-    resumeButton.style.display = 'inline-block';
-    toggleSubTimerBtn.style.display = 'inline-block';
-    swapTimerBtn.style.display = 'inline-block';
-}
-
-// Enable settings
-function enableSettings() {
-    document.querySelectorAll('#settings input').forEach(input => {
-        input.disabled = false;
-    });
-}
-
-// Disable settings
-function disableSettings() {
-    document.querySelectorAll('#settings input').forEach(input => {
-        input.disabled = true;
-    });
-}
-
-// Set time input buttons state
-function setTimeInputButtonsState(disabled) {
-    document.querySelectorAll('.time-input-button').forEach(button => {
-        button.disabled = disabled;
-    });
-}
-
-// Update markers on progress bar
-function updateMarkers() {
-    progressBar.querySelectorAll('.marker').forEach(marker => marker.remove());
-
-    let labelPosition = 'bottom';
-    let firstSectionStarted = false;
-    let lastNonZeroSection = null;
-
-    const addMarker = (time, label, inputId, isNonZero, forcePosition = null) => {
-        const percentage = (time / totalTime) * 100;
-        const marker = document.createElement('div');
-        marker.className = 'marker';
-        marker.style.left = `${percentage}%`;
-
-        if (isNonZero && !firstSectionStarted) {
-            marker.classList.add('prominent');
-            firstSectionStarted = true;
+        if (Number.isInteger(saved.time) && saved.time >= 0 && saved.time <= MAX_DURATION) {
+            section.lastValidTime = saved.time;
+            section.timeInput.value = formatTimeInput(saved.time);
+            section.timeInput.classList.remove('is-invalid');
         }
-
-        if (isNonZero) {
-            lastNonZeroSection = marker;
+        if (typeof saved.color === 'string' && /^#[0-9a-f]{6}$/i.test(saved.color)) {
+            section.colorInput.value = saved.color;
         }
-
-        if (label !== null) {
-            const markerLabel = document.createElement('div');
-            markerLabel.className = `marker-label marker-label-${forcePosition || labelPosition}`;
-            markerLabel.textContent = label;
-            markerLabel.addEventListener('click', () => {
-                document.getElementById(inputId).focus();
-            });
-            marker.appendChild(markerLabel);
-            if (!forcePosition) {
-                labelPosition = labelPosition === 'top' ? 'bottom' : 'top';
-            }
+        if (Number.isInteger(saved.bells) && saved.bells >= 0 && saved.bells <= 4) {
+            section.bellSelect.value = String(saved.bells);
         }
-
-        progressBar.appendChild(marker);
     };
-
-    // Add marker for countdown start
-    if (countdownBefore > 0) {
-        addMarker(0, `-${formatTime(countdownBefore)}`, 'countdown', false, 'bottom');
-        startTimeLabel.textContent = `-${formatTime(countdownBefore)}`;
-        startTimeLabel.className = 'start-end-label-bottom';
-        startTimeLabel.addEventListener('click', () => {
-            document.getElementById('countdown').focus();
-        });
-    } else {
-        startTimeLabel.textContent = '';
+    if (settings.beforeStart && typeof settings.beforeStart.enabled === 'boolean') {
+        beforeStart.enableInput.checked = settings.beforeStart.enabled;
     }
-
-    let currentTime = countdownBefore;
-    // Primary start marker (always on top)
-    addMarker(currentTime, '00:00', 'countdown', true, 'top');
-
-    if (sectionA > 0) {
-        currentTime += sectionA;
-        addMarker(currentTime, formatTime(sectionA), 'section-a', true);
-    }
-
-    if (sectionB > 0) {
-        currentTime += sectionB;
-        addMarker(currentTime, formatTime(sectionA + sectionB), 'section-b', true);
-    }
-
-    if (sectionC > 0) {
-        currentTime += sectionC;
-        addMarker(currentTime, formatTime(sectionA + sectionB + sectionC), 'section-c', true);
-    }
-
-    // Add marker for section-d end if it's not 00:00:00
-    if (sectionD > 0) {
-        addMarker(totalTime, formatTime(totalTime - countdownBefore), 'section-d', true);
-    }
-
-    // Add end label
-    endTimeLabel.textContent = formatTime(totalTime - countdownBefore);
-    endTimeLabel.className = `start-end-label-${labelPosition}`;
-    endTimeLabel.addEventListener('click', () => {
-        document.getElementById('section-d').focus();
-    });
-
-    // Make the last non-zero section marker prominent
-    if (lastNonZeroSection) {
-        lastNonZeroSection.classList.add('prominent-end');
-    }
-
-    adjustMarkerLabels();
-}
-
-function adjustMarkerLabels() {
-    const topLabels = Array.from(document.querySelectorAll('.marker-label-top, .start-end-label-top'));
-    const bottomLabels = Array.from(document.querySelectorAll('.marker-label-bottom, .start-end-label-bottom'));
-
-    function adjustLabels(labels, isTop) {
-        let lastRight = -Infinity;
-        let lastLabel = null;
-        let hasOverlap = false;
-
-        labels.sort((a, b) => a.offsetLeft - b.offsetLeft);
-
-        labels.forEach((label) => {
-            const rect = label.getBoundingClientRect();
-            if (rect.left < lastRight) {
-                hasOverlap = true;
-                if (lastLabel && !lastLabel.classList.contains('marker-label-top') && !lastLabel.classList.contains('marker-label-bottom')) {
-                    lastLabel.style.transform = `translateX(-50%) translateY(${isTop ? '-100%' : '100%'})`;
-                }
-                if (!label.classList.contains('marker-label-top') && !label.classList.contains('marker-label-bottom')) {
-                    label.style.transform = 'translateX(-50%) translateY(0%)';
-                }
-            } else if (!hasOverlap) {
-                if (!label.classList.contains('marker-label-top') && !label.classList.contains('marker-label-bottom')) {
-                    label.style.transform = 'translateX(-50%) translateY(0%)';
-                }
-            }
-            lastRight = rect.right;
-            lastLabel = label;
-        });
-
-        if (!hasOverlap) {
-            labels.forEach(label => {
-                if (!label.classList.contains('marker-label-top') && !label.classList.contains('marker-label-bottom')) {
-                    label.style.transform = 'translateX(-50%) translateY(0%)';
-                }
-            });
+    applyBlock(beforeStart, settings.beforeStart);
+    programBlocks.forEach(block => applyBlock(block, settings.blocks && settings.blocks[block.key]));
+    if (Array.isArray(settings.order)) {
+        const blocks = [...new Set(settings.order)].map(blockByKey).filter(Boolean);
+        if (blocks.length > 0) {
+            order = blocks;
         }
     }
-
-    adjustLabels(topLabels, true);
-    adjustLabels(bottomLabels, false);
+    placeBlocks();
 }
 
-// Update settings
-function updateSettings() {
-    countdownBefore = document.getElementById('enable-countdown').checked ? parseTimeInput(document.getElementById('countdown').value) || 0 : 0;
-    sectionA = document.getElementById('enable-section-a').checked ? parseTimeInput(document.getElementById('section-a').value) || 0 : 0;
-    sectionB = document.getElementById('enable-section-b').checked ? parseTimeInput(document.getElementById('section-b').value) || 0 : 0;
-    sectionC = document.getElementById('enable-section-c').checked ? parseTimeInput(document.getElementById('section-c').value) || 0 : 0;
-    sectionD = document.getElementById('enable-section-d').checked ? parseTimeInput(document.getElementById('section-d').value) || 0 : 0;
-    totalTime = countdownBefore + sectionA + sectionB + sectionC + sectionD;
-
-    sectionNames.countdownBefore = document.getElementById('countdown-label').value || 'Countdown';
-    sectionNames.sectionA = document.getElementById('section-a-label').value || 'Section A';
-    sectionNames.sectionB = document.getElementById('section-b-label').value || 'Section B';
-    sectionNames.sectionC = document.getElementById('section-c-label').value || 'Section C';
-    sectionNames.sectionD = document.getElementById('section-d-label').value || 'Ending';
-
-    sectionColors.countdownBefore = document.getElementById('countdown-color').value || '#d6d8d9';
-    sectionColors.sectionA = document.getElementById('section-a-color').value || '#ffd966';
-    sectionColors.sectionB = document.getElementById('section-b-color').value || '#d4edda';
-    sectionColors.sectionC = document.getElementById('section-c-color').value || '#c3e6cb';
-    sectionColors.sectionD = document.getElementById('section-d-color').value || '#f8d7da';
-
-    updateMarkers();
-    updateProgressBar(elapsedTime);
-    updateFirstNonZeroSection();
-
-    updateSettingGroupBackgrounds();
-    updateTimerDisplays(elapsedTime, getCurrentSectionLabel(elapsedTime));
+function saveSettings() {
+    try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            version: STORAGE_VERSION,
+            settings: captureSettings(),
+            layout: layoutChoice
+        }));
+    } catch (error) {
+        // Storage can be unavailable (private browsing, disabled); the page keeps working without it
+    }
 }
 
-// Update background color for setting groups with 00:00:00
-function updateSettingGroupBackgrounds() {
-    const settingGroups = document.querySelectorAll('.setting-group');
-    settingGroups.forEach(group => {
-        const enableCheckbox = group.querySelector('.enable-setting');
-        if (!enableCheckbox.checked) {
-            group.style.backgroundColor = '#ccc';
-        } else {
-            group.style.backgroundColor = '#ffffff';
+function loadSavedState() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        if (!saved || saved.version !== STORAGE_VERSION) {
+            return;
         }
+        if (saved.settings && typeof saved.settings === 'object') {
+            applySettings(saved.settings);
+        }
+        if (['auto', 'side', 'stacked'].includes(saved.layout)) {
+            layoutChoice = saved.layout;
+        }
+    } catch (error) {
+        // Unreadable saved data: start from the defaults
+    }
+}
+
+// ---------- Blocks: order, add, remove, undo ----------
+
+// Puts the block cards in playback order and hides removed ones
+function placeBlocks() {
+    order.forEach(block => {
+        block.group.hidden = false;
+        mainSettingsGroup.appendChild(block.group);
+    });
+    removedBlocks().forEach(block => {
+        block.group.hidden = true;
+        mainSettingsGroup.appendChild(block.group);
     });
 }
 
-// Update the first non-zero section
-function updateFirstNonZeroSection() {
-    const currentSectionLabel = getCurrentSectionLabel(0);
-    updateTimerDisplays(0, currentSectionLabel);
-    timerContainer.style.backgroundColor = getSectionColor(0);
+function announce(message) {
+    announcer.textContent = message;
 }
 
-function getSectionColor(elapsedTime) {
-    if (countdownBefore > 0 && elapsedTime < countdownBefore) {
-        return sectionColors.countdownBefore;
-    } else if (sectionA > 0 && elapsedTime < countdownBefore + sectionA) {
-        return sectionColors.sectionA;
-    } else if (sectionB > 0 && elapsedTime < countdownBefore + sectionA + sectionB) {
-        return sectionColors.sectionB;
-    } else if (sectionC > 0 && elapsedTime < countdownBefore + sectionA + sectionB + sectionC) {
-        return sectionColors.sectionC;
-    } else if (sectionD > 0 && elapsedTime < totalTime) {
-        return sectionColors.sectionD;
-    } else {
-        return 'white';
+
+// Runs a change to the blocks that Undo can reverse; focusAfterUndo names where focus returns.
+// Consecutive changes with the same mergeKey are undone together.
+function changeBlocks(label, change, focusAfterUndo, mergeKey) {
+    closeAddBlockMenu();
+    const before = mergeKey && undoEntry && undoEntry.mergeKey === mergeKey
+        ? undoEntry.settings
+        : captureSettings();
+    change();
+    undoEntry = { label, settings: before, focusAfterUndo, mergeKey };
+    placeBlocks();
+    setCustomTabOrder();
+    refreshControls();
+    onSettingsChanged();
+}
+
+function clearUndo() {
+    if (undoEntry) {
+        undoEntry = null;
+        refreshControls();
     }
 }
 
-// Initialize inputs
-function initializeInputs() {
-    document.getElementById('countdown').value = formatTimeInput(countdownBefore);
-    document.getElementById('section-a').value = formatTimeInput(sectionA);
-    document.getElementById('section-b').value = formatTimeInput(sectionB);
-    document.getElementById('section-c').value = formatTimeInput(sectionC);
-    document.getElementById('section-d').value = formatTimeInput(sectionD);
-
-    document.getElementById('countdown-color').value = sectionColors.countdownBefore;
-    document.getElementById('section-a-color').value = sectionColors.sectionA;
-    document.getElementById('section-b-color').value = sectionColors.sectionB;
-    document.getElementById('section-c-color').value = sectionColors.sectionC;
-    document.getElementById('section-d-color').value = sectionColors.sectionD;
-
-    document.querySelectorAll('.time-input').forEach(input => {
-        input.step = "1";
-    });
-}
-
-// Add touch event listeners
-function addTouchEventListeners() {
-    startButton.addEventListener('touchstart', handleTouchStart);
-    stopButton.addEventListener('touchstart', handleTouchStart);
-    resetButton.addEventListener('touchstart', handleTouchStart);
-    resumeButton.addEventListener('touchstart', handleTouchStart);
-    toggleSubTimerBtn.addEventListener('touchstart', handleTouchStart);
-    swapTimerBtn.addEventListener('touchstart', handleTouchStart);
-}
-
-function updateToggleLabel(toggle) {
-    const label = toggle.nextElementSibling.querySelector('.toggle-label');
-    if (toggle.checked) {
-        label.textContent = 'Enabled';
-    } else {
-        label.textContent = 'Disabled';
-    }
-}
-
-// Handle touch start
-function handleTouchStart(event) {
-    event.preventDefault();
-    event.target.click();
-}
-
-// Swap timer and sub-timer
-function swapTimers() {
-    isSwapped = !isSwapped;
-    const currentSectionLabel = getCurrentSectionLabel(elapsedTime);
-    updateTimerDisplays(elapsedTime, currentSectionLabel);
-}
-
-// Initialize bell counts
-const bellCounts = {
-    'countdown': 1,
-    'section-a': 1,
-    'section-b': 1,
-    'section-c': 1,
-    'section-d': 2
-};
-
-function updateBellCount(section) {
-    bellCounts[section] = (bellCounts[section] % 4) + 1;
-    document.getElementById(`bell-count-${section}`).textContent = bellCounts[section];
-}
-
-document.querySelectorAll('.bell-icon').forEach(icon => {
-    icon.addEventListener('click', (event) => {
-        const section = event.target.getAttribute('data-sound');
-        updateBellCount(section);
-    });
-});
-
-function getAudio(section) {
-    if (section === 'start') {
-        return audio0;
-    } else if (bellCounts[section] === 1) {
-        return audio1;
-    } else if (bellCounts[section] === 2) {
-        return audio2;
-    } else if (bellCounts[section] === 3) {
-        return audio3;
-    } else {
-        return audio4;
-    }
-}
-
-function playSound(section) {
-    let audio = getAudio(section);
-    if (audio) {
-        audio.play().catch(error => {
-            console.warn('Failed to play audio, retrying...', error);
-        });
-    } else {
-        console.warn('Audio not initialized');
-    }
-}
-
-// Event listeners
-startButton.addEventListener('click', () => {
-    if (!isRunning) {
-        playSound('start');
-        startTiming();
-    }
-});
-
-document.addEventListener('DOMContentLoaded', function() {
-    initAudio();
-}, { once: true });
-
-stopButton.addEventListener('click', endTiming);
-resetButton.addEventListener('click', resetTiming);
-resumeButton.addEventListener('click', resumeTiming);
-
-toggleSubTimerBtn.addEventListener('click', () => {
-    showSubTimer = !showSubTimer;
-    const currentSectionLabel = getCurrentSectionLabel(elapsedTime);
-    updateTimerDisplays(elapsedTime, currentSectionLabel);
-    toggleSubTimerBtn.innerHTML = showSubTimer ? '<i class="fas fa-eye"></i>' : '<i class="fas fa-eye-slash"></i>';
-    timerContainer.classList.toggle('hide-sub-timer', !showSubTimer);
-    
-    const svgContainer = document.getElementById('svg-timer-container');
-    svgContainer.classList.toggle('large-timer', !showSubTimer);
-});
-
-swapTimerBtn.addEventListener('click', swapTimers);
-
-document.addEventListener('keydown', (event) => {
-    if (event.target.tagName === 'INPUT' && event.target.type === 'text') {
+function undo() {
+    if (!undoEntry) {
         return;
     }
+    const { label, settings, focusAfterUndo } = undoEntry;
+    undoEntry = null;
+    applySettings(settings);
+    setCustomTabOrder();
+    refreshControls();
+    onSettingsChanged();
+    focusAfterUndo().focus();
+    announce(`${label} undone`);
+}
 
-    if (event.code === 'Space') {
-        event.preventDefault();
-        switch (timerState) {
-            case 'idle':
-                playSound('start');  // Add this line
-                startTiming();
-                break;
-            case 'running':
-                endTiming();
-                break;
-            case 'paused':
-                resumeTiming();
-                break;
-            case 'finished':
-                resetTiming();
-                break;
-        }
-    } else if (event.code === 'Enter') {
-        event.preventDefault();
-        isFullscreen = toggleFullscreen();
-        updateFullscreenButtonIcon();
+function moveBlock(block, direction) {
+    const index = order.indexOf(block);
+    const target = index + direction;
+    if (target < 0 || target >= order.length) {
+        return;
     }
-});
-
-// Initialize
-resetTiming();
-updateMarkers();
-addTouchEventListeners();
-initializeInputs();
-updateTimerDisplays(0, getCurrentSectionLabel(0));
-updateTimerState('idle');
-
-// Add event listeners for real-time settings update
-document.querySelectorAll('#settings input[type="time"], #settings input[type="color"]').forEach(input => {
-    input.addEventListener('input', () => {
-        updateSettings();
-        updateSettingGroupBackgrounds();
-    });
-});
-
-// Initial update of setting group backgrounds
-updateSettingGroupBackgrounds();
-
-// Add event listeners to enable/disable setting groups
-document.querySelectorAll('.enable-setting').forEach(toggle => {
-    toggle.addEventListener('change', (event) => {
-        const settingGroup = event.target.closest('.setting-group');
-        const isEnabled = event.target.checked;
-        settingGroup.querySelectorAll('input[type="time"], input[type="color"], .time-input-button, .sound-setting').forEach(input => {
-            input.disabled = !isEnabled;
-        });
-        updateToggleLabel(event.target);
-        updateSettings();
-    });
-    updateToggleLabel(toggle);
-});
-
-window.addEventListener('resize', adjustMarkerLabels);
-
-function createSVGText(text, x, y, fontSize, fontWeight = '700', strokeWidth = 4, className = '') {
-    // if text only contains numbers, symbols, and spaces use "Roboto Mono" font
-    const fontFamily = /^[0-9\s\W]*$/.test(text) ? 'Roboto Mono' : 'Montserrat';
-    const id = `outline-${Math.random().toString(36).substr(2, 9)}`;
-    return `
-        <defs>
-            <filter id="${id}" x="-20%" y="-20%" width="140%" height="140%">
-                <feMorphology operator="dilate" radius="${strokeWidth}" in="SourceAlpha" result="thicken" />
-                <feFlood flood-color="white" result="flood" />
-                <feComposite in="flood" in2="thicken" operator="in" result="outline" />
-                <feMerge>
-                    <feMergeNode in="outline" />
-                    <feMergeNode in="SourceGraphic" />
-                </feMerge>
-            </filter>
-        </defs>
-        <text x="${x}" y="${y}" font-size="${fontSize}" font-weight="${fontWeight}" font-family="'${fontFamily}', sans-serif"" text-anchor="middle" dominant-baseline="middle" filter="url(#${id})" fill="black" class="${className}">
-            ${text}
-        </text>
-    `;
+    changeBlocks(`Move ${blockName(block)}`, () => {
+        order.splice(index, 1);
+        order.splice(target, 0, block);
+    }, () => block.labelInput);
+    const button = direction < 0 ? block.moveEarlierButton : block.moveLaterButton;
+    (button.disabled ? (direction < 0 ? block.moveLaterButton : block.moveEarlierButton) : button).focus();
+    announce(`${blockName(block)} moved to position ${target + 1} of ${order.length}`);
 }
 
-function updateSVGTimer(mainText, subText, sectionLabelText, isFullscreenMode) {
-    const svgContainer = document.getElementById('svg-timer-container');
+// ---------- Dragging a block by its grip ----------
 
-    // change containerWidth and containerHeight to fixed values when in fullscreen mode
-    const containerWidth = isFullscreenMode ? 1920 : svgContainer.clientWidth;
-    const containerHeight = isFullscreenMode ? 1080 : svgContainer.clientHeight;
+let cardDrag = null;
 
-    const isNarrowScreen = window.innerWidth <= 768;
-    const shouldAdjustSize = isNarrowScreen && !showSubTimer;
+const settingsWrapper = document.querySelector('.settings-group-wrapper');
+const listAxis = () => (document.body.classList.contains('settings-list') ? 'y' : 'x');
 
-    const mainFontSize = isFullscreenMode ? '30vh' : (shouldAdjustSize ? '10vw' : '48px');
-    const subFontSize = isFullscreenMode ? '8vh' : '24px';
-    const sectionLabelFontSize = isFullscreenMode ? '8vh' : '24px';
+// Layout positions ignore transforms, so cards in motion do not shift the drop point
+const cardCentre = (card, axis) => axis === 'y'
+    ? card.offsetTop + card.offsetHeight / 2
+    : card.offsetLeft + card.offsetWidth / 2;
 
-    const strokeWidth = isFullscreenMode ? 5 : 2;
-    
-    let sectionLabelSVG = showSubTimer ? createSVGText(sectionLabelText, containerWidth / 2, containerHeight * 0.2, sectionLabelFontSize, '700', strokeWidth, 'section-label') : '';
-
-    let mainTimerSVG = createSVGText(
-        isSwapped ? subText : mainText, 
-        containerWidth / 2, 
-        containerHeight / 2 + 5,
-        mainFontSize,
-        '700',
-        strokeWidth,
-        'main-timer'
-    );
-
-    let subTimerSVG = showSubTimer ? createSVGText(isSwapped ? mainText : subText, containerWidth / 2, containerHeight * 0.8, subFontSize, '700', strokeWidth, 'sub-timer') : '';
-
-    svgContainer.innerHTML = `
-        <svg width="100%" height="100%" viewBox="0 0 ${containerWidth} ${containerHeight}">
-            ${sectionLabelSVG}
-            ${mainTimerSVG}
-            ${subTimerSVG}
-        </svg>
-    `;
-
-    svgContainer.classList.toggle('large-timer', !showSubTimer);
-    svgContainer.classList.toggle('narrow-screen', isNarrowScreen);
-}
-
-
-document.querySelectorAll('#countdown-label, #section-a-label, #section-b-label, #section-c-label, #section-d-label').forEach(input => {
-    input.addEventListener('input', () => {
-        updateSettings();
-    });
+// How far the list and the page have scrolled; layout positions do not include it
+const scrolled = () => ({
+    x: settingsWrapper.scrollLeft + window.scrollX,
+    y: settingsWrapper.scrollTop + window.scrollY
 });
 
-function setCustomTabOrder() {
-    const inputGroups = {
-        labels: document.querySelectorAll('#countdown-label, #section-a-label, #section-b-label, #section-c-label, #section-d-label'),
-        times: document.querySelectorAll('#countdown, #section-a, #section-b, #section-c, #section-d'),
-        colors: document.querySelectorAll('#countdown-color, #section-a-color, #section-b-color, #section-c-color, #section-d-color'),
-        sounds: document.querySelectorAll('#sound-countdown, #sound-section-a, #sound-section-b, #sound-section-c, #sound-section-d')
+function startCardDrag(event, block) {
+    if (timerState !== 'idle' || order.length < 2 || event.button !== 0 || cardDrag || boundaryDrag) {
+        return;
+    }
+    event.preventDefault();
+    closeAddBlockMenu();
+    const card = block.group;
+    try {
+        card.setPointerCapture(event.pointerId);
+    } catch (error) {
+        // Without capture the drag still follows the pointer over the card
+    }
+    cardDrag = {
+        block,
+        pointerId: event.pointerId,
+        axis: listAxis(),
+        startX: event.clientX,
+        startY: event.clientY,
+        lastX: event.clientX,
+        lastY: event.clientY,
+        startScroll: scrolled(),
+        startLeft: card.offsetLeft,
+        startTop: card.offsetTop,
+        working: order.slice()
     };
+    card.classList.add('is-dragging');
+    document.body.classList.add('is-dragging-block');
+}
 
-    let tabIndex = 1;
+// Moves the other cards to their new places with a short slide
+function arrangeCards(next) {
+    const dragged = cardDrag.block.group;
+    const others = next.filter(block => block !== cardDrag.block);
+    const before = new Map(others.map(block => [block, [block.group.offsetLeft, block.group.offsetTop]]));
+    // Only the other cards move in the DOM: moving the dragged one would release its pointer capture
+    const index = next.indexOf(cardDrag.block);
+    next.slice(0, index).forEach(block => mainSettingsGroup.insertBefore(block.group, dragged));
+    let previous = dragged;
+    next.slice(index + 1).forEach(block => {
+        previous.after(block.group);
+        previous = block.group;
+    });
+    removedBlocks().forEach(block => mainSettingsGroup.appendChild(block.group));
+    others.forEach(block => {
+        const [left, top] = before.get(block);
+        const card = block.group;
+        const dx = left - card.offsetLeft;
+        const dy = top - card.offsetTop;
+        if (!dx && !dy) {
+            return;
+        }
+        card.style.transition = 'none';
+        card.style.transform = `translate(${dx}px, ${dy}px)`;
+        card.getBoundingClientRect();
+        card.style.transition = 'transform 0.15s ease';
+        card.style.transform = '';
+    });
+}
 
-    for (const group of Object.values(inputGroups)) {
-        group.forEach(input => {
-            input.tabIndex = tabIndex++;
+function moveCardDrag(event) {
+    if (!cardDrag || event.pointerId !== cardDrag.pointerId) {
+        return;
+    }
+    cardDrag.lastX = event.clientX;
+    cardDrag.lastY = event.clientY;
+    followCardDrag();
+}
+
+function followCardDrag() {
+    const { block, axis, working, startScroll } = cardDrag;
+    // A layout switch mid-drag changes the direction of the list
+    if (listAxis() !== axis) {
+        endCardDrag(false);
+        return;
+    }
+    const card = block.group;
+    const scroll = scrolled();
+    const left = cardDrag.startLeft + cardDrag.lastX - cardDrag.startX + scroll.x - startScroll.x;
+    const top = cardDrag.startTop + cardDrag.lastY - cardDrag.startY + scroll.y - startScroll.y;
+    const centre = axis === 'y' ? top + card.offsetHeight / 2 : left + card.offsetWidth / 2;
+    const others = working.filter(other => other !== block);
+    let index = others.findIndex(other => centre < cardCentre(other.group, axis));
+    if (index === -1) {
+        index = others.length;
+    }
+    const next = others.slice();
+    next.splice(index, 0, block);
+    if (next.some((other, i) => other !== working[i])) {
+        arrangeCards(next);
+        cardDrag.working = next;
+    }
+    card.style.transform = `translate(${left - card.offsetLeft}px, ${top - card.offsetTop}px)`;
+}
+
+function endCardDrag(commit) {
+    if (!cardDrag) {
+        return;
+    }
+    const { block, working } = cardDrag;
+    cardDrag = null;
+    document.body.classList.remove('is-dragging-block');
+    block.group.classList.remove('is-dragging');
+    programBlocks.forEach(other => {
+        other.group.style.transition = '';
+        other.group.style.transform = '';
+    });
+    const target = working.indexOf(block);
+    if (!commit || target === order.indexOf(block)) {
+        placeBlocks();
+        return;
+    }
+    changeBlocks(`Move ${blockName(block)}`, () => {
+        order.splice(0, order.length, ...working);
+    }, () => block.labelInput);
+    announce(`${blockName(block)} moved to position ${target + 1} of ${order.length}`);
+}
+
+function removeBlock(block) {
+    if (order.length === 1) {
+        return;
+    }
+    const index = order.indexOf(block);
+    changeBlocks(`Remove ${blockName(block)}`, () => {
+        order.splice(index, 1);
+    }, () => block.labelInput);
+    const neighbour = order[Math.min(index, order.length - 1)];
+    (neighbour.removeButton.disabled ? neighbour.labelInput : neighbour.removeButton).focus();
+    announce(`${blockName(block)} removed. Undo is available.`);
+}
+
+function addBlock(block) {
+    if (timerState !== 'idle' || order.includes(block) || order.length >= MAX_PROGRAM_BLOCKS) {
+        closeAddBlockMenu();
+        return;
+    }
+    changeBlocks(`Add ${blockName(block)}`, () => {
+        order.push(block);
+    }, () => addBlockButton);
+    block.labelInput.focus();
+    announce(`${blockName(block)} added at the end`);
+}
+
+function restoreDefaults() {
+    changeBlocks('Restore defaults', () => applySettings(DEFAULT_SETTINGS), () => defaultsButton);
+    announce('Default blocks restored. Undo is available.');
+}
+
+// One removed block is added straight away; with more, a menu lets the user choose
+function openAddBlockMenu() {
+    const candidates = removedBlocks();
+    if (candidates.length === 1) {
+        addBlock(candidates[0]);
+        return;
+    }
+    addBlockMenu.replaceChildren(...candidates.map(block => {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'add-block-item';
+        item.setAttribute('role', 'menuitem');
+        const swatch = document.createElement('span');
+        swatch.className = 'add-block-swatch';
+        swatch.style.backgroundColor = block.colorInput.value;
+        const name = document.createElement('span');
+        name.textContent = blockName(block);
+        const time = document.createElement('span');
+        time.className = 'add-block-time';
+        time.textContent = formatTime(block.lastValidTime);
+        item.append(swatch, name, time);
+        item.addEventListener('click', () => addBlock(block));
+        return item;
+    }));
+    addBlockMenu.hidden = false;
+    addBlockButton.setAttribute('aria-expanded', 'true');
+    addBlockMenu.querySelector('button').focus();
+}
+
+function closeAddBlockMenu() {
+    addBlockMenu.hidden = true;
+    addBlockButton.setAttribute('aria-expanded', 'false');
+}
+
+// ---------- Layout ----------
+
+function applyLayout() {
+    const side = !NARROW_QUERY.matches
+        && (layoutChoice === 'side' || (layoutChoice === 'auto' && SIDE_LAYOUT_QUERY.matches));
+    document.body.classList.toggle('layout-side', side);
+    document.body.classList.toggle('settings-list', side || NARROW_QUERY.matches);
+    layoutButtons.forEach(button => {
+        button.setAttribute('aria-pressed', button.dataset.layout === layoutChoice);
+    });
+}
+
+// ---------- Sound ----------
+
+const SOUND_FILES = {
+    start: 'beep.mp3',
+    1: 'bell-x1.mp3',
+    2: 'bell-x2.mp3',
+    3: 'bell-x3.mp3',
+    4: 'bell-x4.mp3'
+};
+const soundElements = {};
+const soundBuffers = {};
+let audioContext = null;
+
+Object.entries(SOUND_FILES).forEach(([key, file]) => {
+    const audio = new Audio(`assets/audio/${file}`);
+    audio.preload = 'auto';
+    soundElements[key] = audio;
+});
+
+// Web Audio plays reliably outside user gestures (needed on iOS); it starts on the first gesture.
+function unlockAudio() {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) {
+        return;
+    }
+    if (!audioContext) {
+        audioContext = new AudioContextClass();
+        Object.entries(SOUND_FILES).forEach(([key, file]) => {
+            fetch(`assets/audio/${file}`)
+                .then(response => (response.ok ? response.arrayBuffer() : Promise.reject(response.status)))
+                .then(data => audioContext.decodeAudioData(data))
+                .then(buffer => { soundBuffers[key] = buffer; })
+                .catch(() => {});
         });
     }
+    resumeAudio();
 }
 
-setCustomTabOrder();
-window.addEventListener('resize', setCustomTabOrder);
+// Covers 'suspended' and iOS's 'interrupted'
+function resumeAudio() {
+    if (audioContext && audioContext.state !== 'running' && audioContext.state !== 'closed') {
+        audioContext.resume().catch(() => {});
+    }
+}
 
-document.querySelectorAll('.enable-setting').forEach(toggle => {
-    toggle.addEventListener('change', () => {
-        setCustomTabOrder();
-    });
+['pointerdown', 'touchend', 'keydown'].forEach(type => {
+    document.addEventListener(type, unlockAudio, { capture: true, passive: true });
 });
 
-// Validate time input
-function validateTimeInput(input) {
-    let converted = input.value.replace(/[０-９]/g, function(s) {
-        return String.fromCharCode(s.charCodeAt(0) - 65248);
-    }).replace(/[：\.]/g, ':');
-    input.value = converted;
+function playSound(key) {
+    const buffer = soundBuffers[key];
+    if (buffer) {
+        resumeAudio();
+        const source = audioContext.createBufferSource();
+        source.buffer = buffer;
+        source.connect(audioContext.destination);
+        source.start();
+        return;
+    }
+    const audio = soundElements[key];
+    audio.currentTime = 0;
+    audio.play().catch(error => console.warn('Failed to play audio', error));
+}
 
-    const timePattern = /^([0-9０-９]?[0-9０-９])[:：\.]([0-9０-９]?[0-9０-９])[:：\.]([0-9０-９]?[0-9０-９])$/;
-    if (timePattern.test(converted)) {
-        input.style.backgroundColor = "white";
+// ---------- Screen wake lock ----------
+
+let wakeLock = null;
+let wakeLockPending = false;
+
+const keepsScreenOn = () => timerState === 'running' || timerState === 'finished';
+
+async function updateWakeLock() {
+    if (!('wakeLock' in navigator) || wakeLockPending) {
+        return;
+    }
+    if (keepsScreenOn() && !wakeLock && document.visibilityState === 'visible') {
+        wakeLockPending = true;
+        try {
+            const lock = await navigator.wakeLock.request('screen');
+            lock.addEventListener('release', () => {
+                if (wakeLock === lock) {
+                    wakeLock = null;
+                }
+            });
+            wakeLock = lock;
+        } catch (error) {
+            return;
+        } finally {
+            wakeLockPending = false;
+        }
+    }
+    // The state may have changed while the request was pending
+    if (!keepsScreenOn() && wakeLock) {
+        const lock = wakeLock;
+        wakeLock = null;
+        lock.release().catch(() => {});
+    }
+}
+
+document.addEventListener('visibilitychange', updateWakeLock);
+
+// ---------- Timer ----------
+
+function sectionAt(seconds) {
+    let end = 0;
+    for (const section of timeline()) {
+        end += section.duration;
+        if (seconds < end) {
+            return section;
+        }
+    }
+    return null;
+}
+
+// Rings the bell of the last section with a bell that ended in (fromSecond, toSecond]
+function ringSectionEnds(fromSecond, toSecond) {
+    let end = 0;
+    let ended = null;
+    timeline().forEach(section => {
+        end += section.duration;
+        if (section.duration > 0 && section.bells > 0 && end > fromSecond && end <= toSecond) {
+            ended = section;
+        }
+    });
+    if (ended) {
+        playSound(ended.bells);
+    }
+}
+
+function tick() {
+    const now = Date.now();
+    if (now - startedAt < elapsedMs + overtimeMs) {
+        startedAt = now - (elapsedMs + overtimeMs);
+    }
+    const runMs = now - startedAt;
+    const totalMs = totalTime * 1000;
+    if (timerState === 'finished') {
+        const previousSecond = Math.floor(overtimeMs / 1000);
+        overtimeMs = runMs - totalMs;
+        if (Math.floor(overtimeMs / 1000) !== previousSecond) {
+            render();
+        }
+        return;
+    }
+    elapsedMs = Math.min(runMs, totalMs);
+    const second = Math.floor(elapsedMs / 1000);
+    if (second === lastSecond) {
+        updateProgress();
+        return;
+    }
+    ringSectionEnds(lastSecond, second);
+    lastSecond = second;
+    if (second >= totalTime) {
+        overtimeMs = runMs - totalMs;
+        finishTimer();
     } else {
-        input.style.backgroundColor = "#f9dbd9";
-    }
-    return timePattern.test(input.value);
-}
-
-// Handle time input change
-function handleTimeInputChange(input) {
-    if (validateTimeInput(input)) {
-        updateSettings();
+        render();
     }
 }
 
-// Add event listeners to time inputs
-document.querySelectorAll('.time-input').forEach(input => {
-    input.addEventListener('input', () => handleTimeInputChange(input));
-    input.addEventListener('blur', () => {
-        validateTimeInput(input);
-        updateSettings();
+function run() {
+    startedAt = Date.now() - elapsedMs;
+    clearInterval(tickTimer);
+    tickTimer = setInterval(tick, TICK_INTERVAL);
+    setState('running');
+}
+
+function startTimer() {
+    if (totalTime === 0) {
+        return;
+    }
+    elapsedMs = 0;
+    overtimeMs = 0;
+    lastSecond = 0;
+    undoEntry = null;
+    playSound('start');
+    run();
+}
+
+function pauseTimer() {
+    tick();
+    if (timerState !== 'running') {
+        return;
+    }
+    clearInterval(tickTimer);
+    setState('paused');
+}
+
+function resumeTimer() {
+    playSound('start');
+    run();
+}
+
+function resetTimer() {
+    clearInterval(tickTimer);
+    elapsedMs = 0;
+    overtimeMs = 0;
+    lastSecond = 0;
+    setState('idle');
+}
+
+// The tick keeps running to count overtime
+function finishTimer() {
+    elapsedMs = totalTime * 1000;
+    setState('finished');
+}
+
+function setState(state) {
+    timerState = state;
+    if (state !== 'idle') {
+        stopHold();
+        closeAddBlockMenu();
+        endCardDrag(false);
+        cancelBoundaryDrag();
+    }
+    startButton.hidden = state !== 'idle';
+    stopButton.hidden = state !== 'running';
+    resumeButton.hidden = state !== 'paused';
+    resetButton.hidden = state !== 'paused' && state !== 'finished';
+    progressNow.hidden = state === 'idle';
+    progressBar.classList.toggle('is-locked', state !== 'idle');
+    refreshControls();
+    updateWakeLock();
+    render();
+}
+
+// Space: start, stop, resume or reset, depending on the state
+function primaryAction() {
+    switch (timerState) {
+        case 'idle': startTimer(); break;
+        case 'running': pauseTimer(); break;
+        case 'paused': resumeTimer(); break;
+        case 'finished': resetTimer(); break;
+    }
+}
+
+// ---------- Timer display ----------
+
+const svg = document.createElementNS(SVG_NS, 'svg');
+const svgTexts = {};
+['label', 'main', 'sub'].forEach(role => {
+    const text = document.createElementNS(SVG_NS, 'text');
+    text.setAttribute('class', `timer-text timer-${role}`);
+    text.setAttribute('text-anchor', 'middle');
+    text.setAttribute('dominant-baseline', 'central');
+    svg.appendChild(text);
+    svgTexts[role] = text;
+});
+svgContainer.appendChild(svg);
+
+// A line is a list of [text, style] parts; style is 'time', 'text' or 'caption'
+const timeLine = text => [[text, 'time']];
+const textLine = text => [[text, 'text']];
+const captionLine = (caption, value, style = 'time') => [[`${caption} `, 'caption'], [value, style]];
+
+function timerLines(seconds, status) {
+    const beforeStartTime = beforeStart.duration;
+    if (totalTime === 0) {
+        return { label: textLine(status.label), main: timeLine('00:00'), sub: [] };
+    }
+    if (timerState === 'finished') {
+        return {
+            label: textLine(status.label),
+            main: timeLine(`+${formatTime(Math.floor(overtimeMs / 1000))}`),
+            sub: captionLine('Program', formatTime(totalTime - beforeStartTime)),
+            overtime: true
+        };
+    }
+    if (seconds < beforeStartTime) {
+        const next = sectionAt(beforeStartTime);
+        return {
+            label: textLine(timerState === 'running' ? 'Starting in' : status.label),
+            main: timeLine(formatTime(beforeStartTime - seconds)),
+            sub: next ? captionLine('Next', next.name, 'text') : []
+        };
+    }
+    const elapsed = formatTime(seconds - beforeStartTime);
+    const left = formatTime(totalTime - seconds);
+    return isSwapped
+        ? { label: textLine(status.label), main: timeLine(`-${left}`), sub: captionLine('Elapsed', elapsed) }
+        : { label: textLine(status.label), main: timeLine(elapsed), sub: captionLine('Time left', left) };
+}
+
+const FONT_FAMILIES = {
+    time: "'Roboto Mono', monospace",
+    text: "'Montserrat', sans-serif",
+    caption: "'Montserrat', sans-serif"
+};
+
+// Places a line of text, shrinking it to fit the measured width
+function placeText(element, parts, x, y, fontSize, maxWidth) {
+    element.replaceChildren(...parts.map(([content, style]) => {
+        const span = document.createElementNS(SVG_NS, 'tspan');
+        span.textContent = content;
+        span.setAttribute('font-family', FONT_FAMILIES[style]);
+        span.setAttribute('class', `part-${style}`);
+        return span;
+    }));
+    element.setAttribute('x', x);
+    element.setAttribute('y', y);
+    const applySize = size => {
+        element.setAttribute('font-size', size);
+        element.setAttribute('stroke-width', size * 0.08);
+    };
+    applySize(fontSize);
+    const width = parts.length ? element.getComputedTextLength() : 0;
+    if (width > maxWidth) {
+        applySize(fontSize * maxWidth / width);
+    }
+}
+
+function drawTimer(lines) {
+    const width = svgContainer.clientWidth;
+    const height = svgContainer.clientHeight;
+    if (!width || !height) {
+        return;
+    }
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    const maxWidth = width * 0.9;
+    svgTexts.main.classList.toggle('is-overtime', Boolean(lines.overtime));
+    svgTexts.label.style.display = showSubTimer ? '' : 'none';
+    svgTexts.sub.style.display = showSubTimer ? '' : 'none';
+    if (showSubTimer) {
+        placeText(svgTexts.label, lines.label, width / 2, height * 0.2, height * 0.13, maxWidth);
+        placeText(svgTexts.main, lines.main, width / 2, height * 0.52, height * 0.36, maxWidth);
+        placeText(svgTexts.sub, lines.sub, width / 2, height * 0.82, height * 0.13, maxWidth);
+    } else {
+        placeText(svgTexts.main, lines.main, width / 2, height * 0.5, height * 0.58, maxWidth);
+    }
+}
+
+function render() {
+    const seconds = Math.floor(elapsedMs / 1000);
+    let status;
+    if (totalTime === 0) {
+        status = STATUS_DISPLAY.empty;
+    } else if (STATUS_DISPLAY[timerState]) {
+        status = STATUS_DISPLAY[timerState];
+    } else {
+        const section = sectionAt(seconds) || order[order.length - 1];
+        status = { label: section.name, color: section.color };
+    }
+    timerContainer.style.backgroundColor = status.color;
+    drawTimer(timerLines(seconds, status));
+    updateProgress();
+}
+
+// ---------- Progress bar ----------
+
+// Draws the bar; during a handle drag, preview gives trial durations on the scale fixed at the drag start
+function buildProgressBar(preview = null) {
+    const kept = boundaryDrag ? boundaryDrag.handle : null;
+    progressTrack.replaceChildren();
+    Array.from(progressMarkers.children).forEach(child => {
+        if (child !== kept) {
+            child.remove();
+        }
     });
+    progressSegments = [];
+    if (totalTime === 0) {
+        return;
+    }
+    const durationOf = section => (preview && preview.durations.has(section) ? preview.durations.get(section) : section.duration);
+    const scale = preview ? preview.scale : totalTime;
+    const shift = preview ? preview.shift : 0;
+    const at = time => `${((time + shift) / scale) * 100}%`;
+
+    let start = 0;
+    timeline().forEach(section => {
+        const duration = durationOf(section);
+        if (duration === 0) {
+            return;
+        }
+        const segment = document.createElement('div');
+        segment.className = 'progress-segment';
+        segment.style.left = at(start);
+        segment.style.width = `${(duration / scale) * 100}%`;
+        segment.style.setProperty('--section-color', section.color);
+        const fill = document.createElement('div');
+        fill.className = 'progress-fill';
+        segment.appendChild(fill);
+        progressTrack.appendChild(segment);
+        progressSegments.push({ section, start, duration, fill });
+        start += duration;
+    });
+
+    // Each point may carry a handle that changes the blocks on either side of it
+    const beforeStartTime = durationOf(beforeStart);
+    const mainSections = order.filter(section => durationOf(section) > 0);
+    const points = [];
+    if (beforeStartTime > 0) {
+        points.push({
+            time: 0, label: `-${formatTime(beforeStartTime)}`, target: beforeStart, side: 'bottom',
+            handle: { id: 'start', left: beforeStart, offset: 0, reverse: true }
+        });
+    }
+    points.push({
+        time: beforeStartTime, label: '00:00', target: beforeStart, side: 'top', className: 'prominent',
+        handle: beforeStartTime > 0 && mainSections.length > 0
+            ? { id: 'before', left: beforeStart, right: mainSections[0], offset: 0 }
+            : null
+    });
+    let end = beforeStartTime;
+    let side = 'bottom';
+    mainSections.forEach((section, index) => {
+        const right = mainSections[index + 1];
+        points.push({
+            time: end + durationOf(section), label: formatTime(end + durationOf(section) - beforeStartTime), target: section, side,
+            className: right ? '' : 'prominent-end',
+            handle: { id: section.key, left: section, right, offset: end - beforeStartTime }
+        });
+        end += durationOf(section);
+        side = side === 'top' ? 'bottom' : 'top';
+    });
+
+    points.forEach(point => {
+        const marker = document.createElement('div');
+        marker.className = point.className ? `marker ${point.className}` : 'marker';
+        marker.style.left = at(point.time);
+        const label = document.createElement('div');
+        label.className = `marker-label marker-label-${point.side}`;
+        label.textContent = point.label;
+        label.addEventListener('click', () => {
+            if (!point.target.timeInput.disabled) {
+                point.target.timeInput.focus();
+            }
+        });
+        marker.appendChild(label);
+        progressMarkers.appendChild(marker);
+        if (point.handle) {
+            placeBoundaryHandle({ ...point.handle, position: at(point.time) }, durationOf);
+        }
+    });
+
+    resolveLabelOverlaps();
+}
+
+// ---------- Boundary handles: drag or use arrow keys to change block lengths ----------
+// A handle between two blocks moves time from one to the other; the handles at either end
+// of the bar change only the block next to them.
+
+let boundaryDrag = null;
+
+// Snapping step, in seconds, for dragging a boundary
+function boundaryStep() {
+    const program = totalTime - beforeStart.duration;
+    return program <= 120 ? 1 : program <= 600 ? 5 : program <= 3600 ? 15 : 60;
+}
+
+function boundaryText(boundary, value) {
+    const { left, right } = boundary;
+    return right
+        ? `${blockName(left)} ${formatTime(value)} · ${blockName(right)} ${formatTime(boundary.sum - value)}`
+        : `${blockName(left)} ${formatTime(value)}`;
+}
+
+function placeBoundaryHandle(spec, durationOf) {
+    let handle = boundaryDrag && boundaryDrag.id === spec.id ? boundaryDrag.handle : null;
+    if (!handle) {
+        handle = document.createElement('div');
+        handle.className = 'boundary-handle';
+        handle.tabIndex = 0;
+        handle.dataset.id = spec.id;
+        handle.setAttribute('role', 'slider');
+        const tip = document.createElement('div');
+        tip.className = 'boundary-tip';
+        handle.appendChild(tip);
+        // Both blocks keep at least one second and stay within the longest allowed time
+        const sum = spec.right ? spec.left.duration + spec.right.duration : 0;
+        const boundary = {
+            ...spec,
+            handle,
+            value: spec.left.duration,
+            sum,
+            min: spec.right ? Math.max(1, sum - MAX_DURATION) : 1,
+            max: spec.right ? Math.min(MAX_DURATION, sum - 1) : MAX_DURATION
+        };
+        handle.boundary = boundary;
+        handle.setAttribute('aria-label', spec.right
+            ? `Time split between ${blockName(spec.left)} and ${blockName(spec.right)}`
+            : `Length of ${blockName(spec.left)}`);
+        handle.addEventListener('pointerdown', event => startBoundaryDrag(event, boundary));
+        handle.addEventListener('keydown', event => onBoundaryKey(event, boundary));
+    }
+    const value = durationOf(spec.left);
+    const text = boundaryDrag && boundaryDrag.handle === handle
+        ? boundaryText(boundaryDrag.boundary, value)
+        : boundaryText({ ...spec, sum: spec.right ? spec.left.duration + spec.right.duration : 0 }, value);
+    // The handles on the red 00:00 and end markers keep their colour
+    handle.classList.toggle('is-anchor', spec.id === 'before' || (!spec.right && !spec.reverse));
+    // Near either end of the bar the tip opens inwards so it stays on screen
+    const fraction = parseFloat(spec.position) / 100;
+    handle.classList.toggle('tip-start', fraction < 0.2);
+    handle.classList.toggle('tip-end', fraction > 0.8);
+    handle.setAttribute('aria-valuemin', handle.boundary.min);
+    handle.setAttribute('aria-valuemax', handle.boundary.max);
+    handle.setAttribute('aria-valuenow', value);
+    handle.style.left = spec.position;
+    handle.firstChild.textContent = text;
+    handle.setAttribute('aria-valuetext', text);
+    // Moving the dragged handle in the DOM would release its pointer capture
+    if (!handle.isConnected) {
+        progressMarkers.appendChild(handle);
+    }
+}
+
+// Trial durations for a value of the handle's own block
+function boundaryDurations(boundary, value) {
+    const durations = new Map([[boundary.left, value]]);
+    if (boundary.right) {
+        durations.set(boundary.right, boundary.sum - value);
+    }
+    return durations;
+}
+
+function commitBoundary(boundary, value, mergeKey) {
+    const { left, right } = boundary;
+    if (timerState !== 'idle') {
+        return;
+    }
+    if (value === left.lastValidTime) {
+        buildProgressBar();
+        focusBoundary(boundary.id);
+        return;
+    }
+    const durations = boundaryDurations(boundary, value);
+    changeBlocks(right ? `Adjust ${blockName(left)} and ${blockName(right)}` : `Adjust ${blockName(left)}`, () => {
+        durations.forEach((seconds, block) => {
+            block.lastValidTime = seconds;
+            block.timeInput.value = formatTimeInput(seconds);
+            block.timeInput.classList.remove('is-invalid');
+        });
+    }, () => left.timeInput, mergeKey);
+    focusBoundary(boundary.id);
+    announce(boundaryText(boundary, value));
+}
+
+function startBoundaryDrag(event, boundary) {
+    if (timerState !== 'idle' || event.button !== 0 || boundaryDrag || cardDrag) {
+        return;
+    }
+    event.preventDefault();
+    try {
+        boundary.handle.setPointerCapture(event.pointerId);
+    } catch (error) {
+        // Without capture the drag still works while the pointer stays on the handle
+    }
+    boundary.handle.focus();
+    boundary.handle.classList.add('is-dragging');
+    boundaryDrag = {
+        id: boundary.id,
+        boundary,
+        handle: boundary.handle,
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        scale: totalTime,
+        secondsPerPixel: totalTime / progressTrack.clientWidth,
+        value: boundary.value
+    };
+}
+
+function moveBoundaryDrag(event) {
+    if (!boundaryDrag || event.pointerId !== boundaryDrag.pointerId) {
+        return;
+    }
+    const { boundary } = boundaryDrag;
+    const moved = (event.clientX - boundaryDrag.startX) * boundaryDrag.secondsPerPixel;
+    const raw = boundary.value + (boundary.reverse ? -moved : moved);
+    // Snap the boundary to a round time; Alt gives single seconds
+    const step = event.altKey ? 1 : boundaryStep();
+    const snapped = Math.round((boundary.offset + raw) / step) * step - boundary.offset;
+    const value = Math.min(Math.max(snapped, boundary.min), boundary.max);
+    boundaryDrag.value = value;
+    buildProgressBar({
+        durations: boundaryDurations(boundary, value),
+        scale: boundaryDrag.scale,
+        // The handle at the start grows Before start to the left, so the rest of the bar stays put
+        shift: boundary.reverse ? boundary.value - value : 0
+    });
+}
+
+function endBoundaryDrag(event) {
+    if (!boundaryDrag || event.pointerId !== boundaryDrag.pointerId) {
+        return;
+    }
+    const { boundary, value, handle } = boundaryDrag;
+    handle.classList.remove('is-dragging');
+    boundaryDrag = null;
+    commitBoundary(boundary, value);
+}
+
+function cancelBoundaryDrag() {
+    if (!boundaryDrag) {
+        return;
+    }
+    const { id, handle } = boundaryDrag;
+    handle.classList.remove('is-dragging');
+    boundaryDrag = null;
+    buildProgressBar();
+    focusBoundary(id);
+}
+
+function focusBoundary(id) {
+    const handle = progressMarkers.querySelector(`.boundary-handle[data-id="${id}"]`);
+    if (handle) {
+        handle.focus();
+    }
+}
+
+// Listened for on the document so a drag still ends when the pointer is released away from the handle
+document.addEventListener('pointermove', moveBoundaryDrag);
+document.addEventListener('pointerup', endBoundaryDrag);
+document.addEventListener('pointercancel', event => {
+    if (boundaryDrag && event.pointerId === boundaryDrag.pointerId) {
+        cancelBoundaryDrag();
+    }
 });
 
-// Add event listeners to time input buttons
-document.querySelectorAll('.time-input-button').forEach(button => {
-    const input = button.closest('.time-input-container').querySelector('.time-input');
-    const action = button.getAttribute('data-action');
+function onBoundaryKey(event, boundary) {
+    if (event.key === 'Escape') {
+        cancelBoundaryDrag();
+        return;
+    }
+    const direction = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
+    if (!direction || timerState !== 'idle' || boundaryDrag) {
+        return;
+    }
+    event.preventDefault();
+    const change = direction * (event.shiftKey ? 60 : 1) * (boundary.reverse ? -1 : 1);
+    const value = Math.min(Math.max(boundary.value + change, boundary.min), boundary.max);
+    commitBoundary(boundary, value, `boundary:${boundary.id}`);
+}
 
-    button.addEventListener('mousedown', (e) => {
-        e.preventDefault();
-        startHold(action, input);
+// Hides labels that would overlap a neighbour on the same side; marked start and end labels win
+function resolveLabelOverlaps() {
+    ['top', 'bottom'].forEach(side => {
+        const labels = Array.from(progressMarkers.querySelectorAll(`.marker-label-${side}`));
+        labels.forEach(label => { label.style.visibility = ''; });
+        let previous = null;
+        labels.forEach(label => {
+            const rect = label.getBoundingClientRect();
+            if (previous && rect.left < previous.rect.right + 6) {
+                const marker = label.parentElement;
+                if (marker.classList.contains('prominent') || marker.classList.contains('prominent-end')) {
+                    previous.label.style.visibility = 'hidden';
+                } else {
+                    label.style.visibility = 'hidden';
+                    return;
+                }
+            }
+            previous = { label, rect };
+        });
     });
-    button.addEventListener('mouseup', stopHold);
-    button.addEventListener('mouseleave', stopHold);
-    button.addEventListener('touchstart', (e) => {
-        e.preventDefault();
-        startHold(action, input);
-    });
-    button.addEventListener('touchend', stopHold);
-});
+}
 
-// Toggle fullscreen mode
+function updateProgress() {
+    const seconds = elapsedMs / 1000;
+    progressSegments.forEach(segment => {
+        const fraction = Math.min(Math.max((seconds - segment.start) / segment.duration, 0), 1);
+        segment.fill.style.width = `${fraction * 100}%`;
+    });
+    progressNow.style.left = totalTime > 0 ? `${(seconds / totalTime) * 100}%` : '0';
+}
+
+// ---------- Fullscreen ----------
+
+const fullscreenSupported = Boolean(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+fullscreenButton.hidden = !fullscreenSupported;
+
+function fullscreenElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement;
+}
+
 function toggleFullscreen() {
-    const mainContent = document.querySelector('.main-content');
-    if (!isFullscreen) {
-        if (mainContent.requestFullscreen) {
-            mainContent.requestFullscreen();
-        } else if (mainContent.mozRequestFullScreen) {
-            mainContent.mozRequestFullScreen();
-        } else if (mainContent.webkitRequestFullscreen) {
-            mainContent.webkitRequestFullscreen();
-        } else if (mainContent.msRequestFullscreen) {
-            mainContent.msRequestFullscreen();
-        }
-        document.querySelector('#start-btn').classList.add('fullscreen-btn');
-        document.querySelector('#stop-btn').classList.add('fullscreen-btn');
-        document.querySelector('#reset-btn').classList.add('fullscreen-btn');
-        document.querySelector('#resume-btn').classList.add('fullscreen-btn');
-    } else {
-        if (document.exitFullscreen) {
-            document.exitFullscreen();
-        } else if (document.mozCancelFullScreen) {
-            document.mozCancelFullScreen();
-        } else if (document.webkitExitFullscreen) {
-            document.webkitExitFullscreen();
-        } else if (document.msExitFullscreen) {
-            document.msExitFullscreen();
-        }
-        document.querySelector('#start-btn').classList.remove('fullscreen-btn');
-        document.querySelector('#stop-btn').classList.remove('fullscreen-btn');
-        document.querySelector('#reset-btn').classList.remove('fullscreen-btn');
-        document.querySelector('#resume-btn').classList.remove('fullscreen-btn');
+    if (!fullscreenSupported) {
+        return;
     }
-    return !isFullscreen;
+    const request = fullscreenElement()
+        ? (document.exitFullscreen || document.webkitExitFullscreen).call(document)
+        : (mainContent.requestFullscreen || mainContent.webkitRequestFullscreen).call(mainContent);
+    if (request && request.catch) {
+        request.catch(error => console.warn('Fullscreen request failed', error));
+    }
+}
+
+function handleFullscreenChange() {
+    const isFullscreen = Boolean(fullscreenElement());
+    document.body.classList.toggle('fullscreen-mode', isFullscreen);
+    fullscreenButton.innerHTML = `<i class="fas fa-${isFullscreen ? 'compress' : 'expand'}"></i>`;
+    fullscreenButton.dataset.tip = isFullscreen ? 'Exit fullscreen (Enter)' : 'Fullscreen (Enter)';
+    fullscreenButton.setAttribute('aria-label', isFullscreen ? 'Exit fullscreen' : 'Fullscreen');
 }
 
 document.addEventListener('fullscreenchange', handleFullscreenChange);
 document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
-document.addEventListener('mozfullscreenchange', handleFullscreenChange);
-document.addEventListener('MSFullscreenChange', handleFullscreenChange);
 
-function handleFullscreenChange() {
-    isFullscreen = !!document.fullscreenElement || 
-                   !!document.webkitFullscreenElement || 
-                   !!document.mozFullScreenElement ||
-                   !!document.msFullscreenElement;
+// ---------- Tooltips ----------
+// Shown for elements with data-tip, on mouse hover after a short pause or on keyboard focus
 
-    updateFullscreenButtonIcon();
-    document.body.classList.toggle('fullscreen-mode', isFullscreen);
-    
-    const currentSectionLabel = getCurrentSectionLabel(elapsedTime);
-    updateTimerDisplays(elapsedTime, currentSectionLabel);
+const tooltip = document.createElement('div');
+tooltip.className = 'tooltip';
+tooltip.setAttribute('role', 'tooltip');
+let tipTarget = null;
+let tipTimer = null;
 
-    window.dispatchEvent(new Event('resize'));
-}
-
-// Update fullscreen button icon
-function updateFullscreenButtonIcon() {
-    const fullscreenBtn = document.getElementById('fullscreen-btn');
-    if (isFullscreen) {
-        fullscreenBtn.innerHTML = '<i class="fas fa-compress"></i>';
-    } else {
-        fullscreenBtn.innerHTML = '<i class="fas fa-expand"></i>';
+function showTip(target) {
+    clearTimeout(tipTimer);
+    if (!target.isConnected || !target.dataset.tip) {
+        return;
     }
+    tipTarget = target;
+    // Fullscreen shows only the fullscreen element and what is inside it
+    (fullscreenElement() || document.body).appendChild(tooltip);
+    tooltip.textContent = target.dataset.tip;
+    tooltip.classList.add('is-visible');
+    const rect = target.getBoundingClientRect();
+    const tip = tooltip.getBoundingClientRect();
+    const margin = 8;
+    const left = Math.min(Math.max(rect.left + rect.width / 2 - tip.width / 2, margin), window.innerWidth - tip.width - margin);
+    const above = rect.top - tip.height - margin;
+    tooltip.style.left = `${left}px`;
+    tooltip.style.top = `${above >= margin ? above : rect.bottom + margin}px`;
 }
 
-// Add event listener to fullscreen button
-const fullscreenBtn = document.getElementById('fullscreen-btn');
-fullscreenBtn.addEventListener('click', toggleFullscreen);
+function hideTip() {
+    clearTimeout(tipTimer);
+    tipTarget = null;
+    tooltip.classList.remove('is-visible');
+}
 
-// Listen for fullscreen change events
-document.addEventListener('fullscreenchange', updateFullscreenButtonIcon);
-document.addEventListener('webkitfullscreenchange', updateFullscreenButtonIcon);
-document.addEventListener('mozfullscreenchange', updateFullscreenButtonIcon);
-document.addEventListener('MSFullscreenChange', updateFullscreenButtonIcon);
-
-// Bell icon click handler
-const bellIcon = document.querySelector('.fa-bell-concierge');
-let bellCount = 1;
-
-bellIcon.addEventListener('click', () => {
-    bellCount = (bellCount % 4) + 1;
-    document.getElementById('bell-count').textContent = bellCount;
-    playBellSound(bellCount);
+document.addEventListener('pointerover', event => {
+    if (event.pointerType !== 'mouse' || cardDrag || boundaryDrag) {
+        return;
+    }
+    const target = event.target.closest('[data-tip]');
+    if (target === tipTarget) {
+        return;
+    }
+    hideTip();
+    if (target) {
+        tipTimer = setTimeout(() => showTip(target), 350);
+    }
+});
+document.addEventListener('pointerout', event => {
+    const target = event.target.closest('[data-tip]');
+    if (target && !target.contains(event.relatedTarget)) {
+        hideTip();
+    }
+});
+document.addEventListener('focusin', event => {
+    const target = event.target.closest('[data-tip]');
+    if (target && target.matches(':focus-visible')) {
+        showTip(target);
+    }
+});
+document.addEventListener('focusout', hideTip);
+document.addEventListener('pointerdown', hideTip);
+document.addEventListener('scroll', hideTip, { capture: true, passive: true });
+document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+        hideTip();
+    }
 });
 
-function playBellSound(count) {
-    const audio = new Audio(`assets/audio/bell-x${count}.mp3`);
-    audio.play();
-}
+// ---------- Event listeners ----------
 
-function adjustFooterPosition() {
-    const settingsElement = document.getElementById('settings');
-    const footerWrapper = document.querySelector('.footer-wrapper');
-    
-    const settingsBottom = settingsElement.getBoundingClientRect().bottom;
-    const viewportHeight = window.innerHeight;
-    const footerHeight = footerWrapper.offsetHeight;
+startButton.addEventListener('click', startTimer);
+stopButton.addEventListener('click', pauseTimer);
+resumeButton.addEventListener('click', resumeTimer);
+resetButton.addEventListener('click', resetTimer);
+fullscreenButton.addEventListener('click', toggleFullscreen);
 
-    if (settingsBottom + footerHeight + 20 < viewportHeight) { 
-        footerWrapper.style.position = 'absolute';
-        footerWrapper.style.bottom = '0';
-    } else {
-        footerWrapper.style.position = 'static';
+swapButton.addEventListener('click', () => {
+    isSwapped = !isSwapped;
+    swapButton.setAttribute('aria-pressed', isSwapped);
+    const label = isSwapped ? 'Show elapsed time in large digits' : 'Show time left in large digits';
+    swapButton.dataset.tip = label;
+    swapButton.setAttribute('aria-label', label);
+    render();
+});
+
+toggleSubTimerButton.addEventListener('click', () => {
+    showSubTimer = !showSubTimer;
+    toggleSubTimerButton.innerHTML = `<i class="fas fa-${showSubTimer ? 'eye' : 'eye-slash'}"></i>`;
+    const label = showSubTimer ? 'Hide the small line under the time' : 'Show the small line under the time';
+    toggleSubTimerButton.dataset.tip = label;
+    toggleSubTimerButton.setAttribute('aria-label', label);
+    render();
+});
+
+beforeStart.enableInput.addEventListener('change', () => {
+    refreshControls();
+    onSettingsChanged();
+});
+
+programBlocks.forEach(block => {
+    block.moveEarlierButton.addEventListener('click', () => moveBlock(block, -1));
+    block.moveLaterButton.addEventListener('click', () => moveBlock(block, 1));
+    block.removeButton.addEventListener('click', () => removeBlock(block));
+    block.dragHandle.addEventListener('pointerdown', event => startCardDrag(event, block));
+});
+
+// Listened for on the document so a drag still ends when the pointer is released away from the card
+document.addEventListener('pointermove', moveCardDrag);
+document.addEventListener('pointerup', event => {
+    if (cardDrag && event.pointerId === cardDrag.pointerId) {
+        endCardDrag(true);
     }
+});
+document.addEventListener('pointercancel', event => {
+    if (cardDrag && event.pointerId === cardDrag.pointerId) {
+        endCardDrag(false);
+    }
+});
+document.addEventListener('scroll', () => {
+    if (cardDrag) {
+        followCardDrag();
+    }
+}, { capture: true, passive: true });
+
+document.addEventListener('keydown', event => {
+    if (cardDrag && event.key === 'Escape') {
+        endCardDrag(false);
+    }
+});
+
+addBlockButton.addEventListener('click', () => {
+    if (addBlockMenu.hidden) {
+        openAddBlockMenu();
+    } else {
+        closeAddBlockMenu();
+    }
+});
+addBlockMenu.addEventListener('keydown', event => {
+    const items = Array.from(addBlockMenu.querySelectorAll('button'));
+    const index = items.indexOf(document.activeElement);
+    if (event.key === 'Escape') {
+        closeAddBlockMenu();
+        addBlockButton.focus();
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        items[(index + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+    }
+});
+document.addEventListener('pointerdown', event => {
+    if (!addBlockMenu.hidden && !event.target.closest('.add-block')) {
+        closeAddBlockMenu();
+    }
+});
+document.querySelector('.add-block').addEventListener('focusout', event => {
+    if (!event.currentTarget.contains(event.relatedTarget)) {
+        closeAddBlockMenu();
+    }
+});
+undoButton.addEventListener('click', undo);
+defaultsButton.addEventListener('click', restoreDefaults);
+
+// Editing a value ends the chance to undo the last block change
+byId('settings').addEventListener('change', clearUndo);
+
+layoutButtons.forEach(button => {
+    button.addEventListener('click', () => {
+        layoutChoice = button.dataset.layout;
+        applyLayout();
+        saveSettings();
+    });
+});
+SIDE_LAYOUT_QUERY.addEventListener('change', applyLayout);
+NARROW_QUERY.addEventListener('change', applyLayout);
+
+sections.forEach(section => {
+    section.labelInput.addEventListener('input', () => {
+        refreshControls();
+        onSettingsChanged();
+    });
+    section.colorInput.addEventListener('input', onSettingsChanged);
+
+    const { timeInput } = section;
+    timeInput.addEventListener('input', () => {
+        timeInput.classList.toggle('is-invalid', parseDuration(timeInput.value) === null);
+        onSettingsChanged();
+    });
+    timeInput.addEventListener('change', () => setTime(section, parseDuration(timeInput.value) ?? section.lastValidTime));
+    timeInput.addEventListener('keydown', event => {
+        if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+            event.preventDefault();
+            const direction = event.key === 'ArrowUp' ? 1 : -1;
+            setTime(section, section.lastValidTime + direction * (event.shiftKey ? 60 : 1));
+        } else if (event.key === 'Enter') {
+            timeInput.blur();
+        }
+    });
+
+    section.stepButtons.forEach(button => {
+        const direction = button.dataset.action === 'increment' ? 1 : -1;
+        button.addEventListener('pointerdown', event => {
+            if (button.disabled || event.button !== 0) {
+                return;
+            }
+            event.preventDefault();
+            startHold(section, direction);
+        });
+        ['pointerup', 'pointerleave', 'pointercancel'].forEach(type => button.addEventListener(type, stopHold));
+    });
+
+    section.bellSelect.addEventListener('change', () => {
+        refreshControls();
+        onSettingsChanged();
+    });
+    section.previewButton.addEventListener('click', () => {
+        if (section.bells > 0) {
+            playSound(section.bells);
+        }
+    });
+});
+
+window.addEventListener('blur', stopHold);
+
+// Settings and layout controls and links keep their own Space and Enter behaviour
+function keepsOwnKeys(element) {
+    return element instanceof Element && Boolean(element.closest('#settings, #layout-switch, a'));
 }
 
-if(!isIOS()) {
-    window.addEventListener('load', adjustFooterPosition);
-    window.addEventListener('resize', adjustFooterPosition);
-}
+document.addEventListener('keydown', event => {
+    if (keepsOwnKeys(event.target) || event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+    }
+    if (event.code === 'Space') {
+        event.preventDefault();
+        if (!event.repeat) {
+            primaryAction();
+        }
+    } else if (event.code === 'Enter' || event.code === 'NumpadEnter') {
+        event.preventDefault();
+        if (!event.repeat) {
+            toggleFullscreen();
+        }
+    }
+});
+
+// Keeps a focused timer button from also reacting to the Space key
+document.addEventListener('keyup', event => {
+    if (event.code === 'Space' && !keepsOwnKeys(event.target)) {
+        event.preventDefault();
+    }
+});
+
+new ResizeObserver(render).observe(svgContainer);
+new ResizeObserver(resolveLabelOverlaps).observe(progressBar);
+document.fonts.addEventListener('loadingdone', () => {
+    render();
+    resolveLabelOverlaps();
+});
+
+// ---------- Initialize ----------
+
+sections.forEach(section => {
+    section.lastValidTime = parseDuration(section.timeInput.value) ?? 0;
+    section.timeInput.value = formatTimeInput(section.lastValidTime);
+});
+const DEFAULT_SETTINGS = captureSettings();
+loadSavedState();
+applyLayout();
+setCustomTabOrder();
+onSettingsChanged();
+setState('idle');

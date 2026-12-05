@@ -12,13 +12,16 @@ Five Block Timer is a flexible and customizable web-based timer application desi
 
 - Visual **progress bar** with section markers
 - Customizable **time blocks** with individual **labels** and **colors**
-- **Responsive design** for desktop and mobile devices
+- Blocks in a **column beside the timer** on wide screens, and a single-column layout for mobile devices
 - **Fullscreen mode** for better visibility
 - **Keyboard shortcuts** for easy control
 - Beautiful **SVG-based** timer display
-- **Countdown feature** before main timer blocks
-- Swap between **main timer** and **countdown display**
-- **Sound notifications** at the end of each block
+- **Before start** block that counts down to the program's 00:00
+- Swap between **elapsed** and **time left** displays
+- **Bell notifications** at the end of each block (off or 1 to 4 rings)
+- **Overtime** count after the program ends
+- One to four program blocks that can be **dragged to reorder, removed, and added back**
+- Settings are **saved in the browser** and restored on the next visit
 
 ## Usage
 
@@ -26,7 +29,11 @@ Five Block Timer is a flexible and customizable web-based timer application desi
 
 1. Set the duration for each time block using the settings panel.
 2. Customize labels and colors for each section as needed.
-3. Set the number of rings at the end of each block by clicking the bell icon.
+3. Choose the end bell of each block (Off, or 1 to 4 rings); click "Preview" to hear it.
+4. Drag a block by its grip, or use its arrow buttons, to move it earlier or later; × removes it. "Add block" brings a removed block back with its settings.
+5. Drag a handle on the progress bar to change block lengths. A handle between two blocks moves time from one to the other; the handles at the start and end of the bar lengthen or shorten "Before start" and the last block. A focused handle also moves with the Left / Right arrow keys (one minute with Shift).
+6. "Undo" reverts the last move, removal, addition, time split, or "Restore defaults".
+7. Choose the layout at the top right: "Blocks left" puts the blocks in a column beside the timer, "Blocks below" puts them in a row under it, and "Auto" uses "Blocks left" on wide windows.
 
 **Using the Timer**
 
@@ -40,10 +47,11 @@ Five Block Timer is a flexible and customizable web-based timer application desi
   - When the timer is not running: Starts the timer
   - When the timer is running: Stops the timer
   - When the timer is stopped: Resumes the timer
-  - When the timer has finished: Resets the timer
+  - When the timer has finished (counting overtime): Resets the timer
 - **Enter**: Toggles fullscreen mode
+- **Up / Down arrows** (in a time field): Adjust the time by one second (one minute with Shift)
 
-Note: The spacebar shortcut will not work when focus is on a text input field
+Note: The Spacebar and Enter shortcuts do not work while focus is on a settings field or a link; those keep their usual behavior
 
 ## Installation
 

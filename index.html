@@ -13,7 +13,7 @@
         <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
         <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;700&family=Montserrat:wght@400;600;700&family=Roboto+Mono:wght@400;600;700&display=swap" rel="stylesheet">
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.1.1/css/all.min.css">
-        <link rel="stylesheet" href="css/style.css?v=0.3.0">
+        <link rel="stylesheet" href="css/style.css?v=0.4.0">
     </head>
     <body>
         <header id="header">
@@ -45,10 +45,10 @@
             </div>
 
             <div id="button-container">
-                <button type="button" id="start-btn" class="btn btn-primary btn-main" data-i18n-tip="startTip"><i class="fas fa-play"></i> <span data-i18n="start">Start</span></button>
-                <button type="button" id="stop-btn" class="btn btn-danger btn-main" data-i18n-tip="stopTip" hidden><i class="fas fa-pause"></i> <span data-i18n="stop">Pause</span></button>
-                <button type="button" id="resume-btn" class="btn btn-warning btn-main" data-i18n-tip="resumeTip" hidden><i class="fas fa-play"></i> <span data-i18n="resume">Resume</span></button>
-                <button type="button" id="reset-btn" class="btn btn-secondary btn-main" data-i18n-tip="resetTip" hidden><i class="fas fa-undo"></i> <span data-i18n="reset">Reset</span></button>
+                <button type="button" id="start-btn" class="btn btn-main btn-go" data-i18n-tip="startTip"><i class="fas fa-play"></i> <span data-i18n="start">Start</span></button>
+                <button type="button" id="stop-btn" class="btn btn-main btn-hold" data-i18n-tip="stopTip" hidden><i class="fas fa-pause"></i> <span data-i18n="stop">Pause</span></button>
+                <button type="button" id="resume-btn" class="btn btn-main btn-go" data-i18n-tip="resumeTip" hidden><i class="fas fa-play"></i> <span data-i18n="resume">Resume</span></button>
+                <button type="button" id="reset-btn" class="btn btn-main btn-quiet" data-i18n-tip="resetTip" hidden><i class="fas fa-undo"></i> <span data-i18n="reset">Reset</span></button>
                 <button type="button" id="swap-timer-btn" class="btn btn-icon" aria-pressed="false">
                     <i class="fa-solid fa-exchange-alt fa-rotate-90"></i>
                 </button>
@@ -74,6 +74,7 @@
                 </div>
             </div>
             <div id="announcer" class="visually-hidden" aria-live="polite"></div>
+            <span id="time-format" class="visually-hidden" data-i18n="timeTip"></span>
             <div class="settings-group-wrapper">
                 <div class="sub-settings-group">
                     <div class="setting-group" data-section="countdown">
@@ -93,8 +94,9 @@
                             <input type="text" id="countdown-label" class="form-control section-name" data-default-name="beforeStart" value="Before start" maxlength="100" data-i18n-aria="blockName" disabled readonly>
                             <div class="time-input-container">
                                 <button type="button" class="time-input-button" data-action="decrement" tabindex="-1" data-i18n-tip="shorterTip"><i class="fas fa-minus"></i></button>
-                                <input type="text" id="countdown" class="form-control time-input" value="00:00:05" placeholder="HH:MM:SS" autocomplete="off" spellcheck="false">
+                                <input type="text" id="countdown" class="form-control time-input" value="00:00:05" placeholder="HH:MM:SS" autocomplete="off" spellcheck="false" data-i18n-tip="timeTip" aria-describedby="time-format">
                                 <button type="button" class="time-input-button" data-action="increment" tabindex="-1" data-i18n-tip="longerTip"><i class="fas fa-plus"></i></button>
+                                <span class="time-units" aria-hidden="true"><span data-i18n="unitHours">h</span><span></span><span data-i18n="unitMinutes">m</span><span></span><span data-i18n="unitSeconds">s</span></span>
                             </div>
                             <div class="bell-setting">
                                 <div class="bell-header">
@@ -134,8 +136,9 @@
                             <input type="text" id="section-a-label" class="form-control section-name" data-default-name="sectionA" value="Section A" maxlength="100" data-i18n-aria="blockName">
                             <div class="time-input-container">
                                 <button type="button" class="time-input-button" data-action="decrement" tabindex="-1" data-i18n-tip="shorterTip"><i class="fas fa-minus"></i></button>
-                                <input type="text" id="section-a" class="form-control time-input" value="00:00:10" placeholder="HH:MM:SS" autocomplete="off" spellcheck="false">
+                                <input type="text" id="section-a" class="form-control time-input" value="00:00:10" placeholder="HH:MM:SS" autocomplete="off" spellcheck="false" data-i18n-tip="timeTip" aria-describedby="time-format">
                                 <button type="button" class="time-input-button" data-action="increment" tabindex="-1" data-i18n-tip="longerTip"><i class="fas fa-plus"></i></button>
+                                <span class="time-units" aria-hidden="true"><span data-i18n="unitHours">h</span><span></span><span data-i18n="unitMinutes">m</span><span></span><span data-i18n="unitSeconds">s</span></span>
                             </div>
                             <div class="bell-setting">
                                 <div class="bell-header">
@@ -173,8 +176,9 @@
                             <input type="text" id="section-b-label" class="form-control section-name" data-default-name="sectionB" value="Section B" maxlength="100" data-i18n-aria="blockName">
                             <div class="time-input-container">
                                 <button type="button" class="time-input-button" data-action="decrement" tabindex="-1" data-i18n-tip="shorterTip"><i class="fas fa-minus"></i></button>
-                                <input type="text" id="section-b" class="form-control time-input" value="00:00:10" placeholder="HH:MM:SS" autocomplete="off" spellcheck="false">
+                                <input type="text" id="section-b" class="form-control time-input" value="00:00:10" placeholder="HH:MM:SS" autocomplete="off" spellcheck="false" data-i18n-tip="timeTip" aria-describedby="time-format">
                                 <button type="button" class="time-input-button" data-action="increment" tabindex="-1" data-i18n-tip="longerTip"><i class="fas fa-plus"></i></button>
+                                <span class="time-units" aria-hidden="true"><span data-i18n="unitHours">h</span><span></span><span data-i18n="unitMinutes">m</span><span></span><span data-i18n="unitSeconds">s</span></span>
                             </div>
                             <div class="bell-setting">
                                 <div class="bell-header">
@@ -212,8 +216,9 @@
                             <input type="text" id="section-c-label" class="form-control section-name" data-default-name="sectionC" value="Section C" maxlength="100" data-i18n-aria="blockName">
                             <div class="time-input-container">
                                 <button type="button" class="time-input-button" data-action="decrement" tabindex="-1" data-i18n-tip="shorterTip"><i class="fas fa-minus"></i></button>
-                                <input type="text" id="section-c" class="form-control time-input" value="00:00:10" placeholder="HH:MM:SS" autocomplete="off" spellcheck="false">
+                                <input type="text" id="section-c" class="form-control time-input" value="00:00:10" placeholder="HH:MM:SS" autocomplete="off" spellcheck="false" data-i18n-tip="timeTip" aria-describedby="time-format">
                                 <button type="button" class="time-input-button" data-action="increment" tabindex="-1" data-i18n-tip="longerTip"><i class="fas fa-plus"></i></button>
+                                <span class="time-units" aria-hidden="true"><span data-i18n="unitHours">h</span><span></span><span data-i18n="unitMinutes">m</span><span></span><span data-i18n="unitSeconds">s</span></span>
                             </div>
                             <div class="bell-setting">
                                 <div class="bell-header">
@@ -248,11 +253,12 @@
                                 <button type="button" class="block-action move-later" data-i18n-tip="moveLaterTip"><i class="fas fa-arrow-right"></i></button>
                                 <button type="button" class="block-action remove-block" data-i18n-tip="removeTip"><i class="fas fa-xmark"></i></button>
                             </div>
-                            <input type="text" id="section-d-label" class="form-control section-name" data-default-name="sectionEnding" value="&#x231b; Ending" maxlength="100" data-i18n-aria="blockName">
+                            <input type="text" id="section-d-label" class="form-control section-name" data-default-name="sectionEnding" value="Ending" maxlength="100" data-i18n-aria="blockName">
                             <div class="time-input-container">
                                 <button type="button" class="time-input-button" data-action="decrement" tabindex="-1" data-i18n-tip="shorterTip"><i class="fas fa-minus"></i></button>
-                                <input type="text" id="section-d" class="form-control time-input" value="00:00:05" placeholder="HH:MM:SS" autocomplete="off" spellcheck="false">
+                                <input type="text" id="section-d" class="form-control time-input" value="00:00:05" placeholder="HH:MM:SS" autocomplete="off" spellcheck="false" data-i18n-tip="timeTip" aria-describedby="time-format">
                                 <button type="button" class="time-input-button" data-action="increment" tabindex="-1" data-i18n-tip="longerTip"><i class="fas fa-plus"></i></button>
+                                <span class="time-units" aria-hidden="true"><span data-i18n="unitHours">h</span><span></span><span data-i18n="unitMinutes">m</span><span></span><span data-i18n="unitSeconds">s</span></span>
                             </div>
                             <div class="bell-setting">
                                 <div class="bell-header">
@@ -275,20 +281,20 @@
         </section>
 
         <footer class="footer-wrapper">
-            <span id="keyboard-shortcuts"><kbd data-i18n="keySpace">Space</kbd> <span data-i18n="footerSpace">to start/stop/resume</span><span class="sep">|</span><kbd data-i18n="keyEnter">Enter</kbd> <span data-i18n="footerEnter">to toggle fullscreen</span><span class="sep">|</span></span>
-            <span>Five Block Timer v0.3.0<span class="footer-author"><span class="sep">|</span><span data-i18n="createdBy">Created by</span> Yoichiro HASEBE</span><span class="sep">|</span><a href="https://github.com/yohasebe/five-block-timer" target="_blank" rel="noopener">README</a></span>
+            <span id="keyboard-shortcuts"><kbd data-i18n="keySpace">Space</kbd> <span data-i18n="footerSpace">to start/stop/resume</span><span class="sep">|</span><wbr><kbd data-i18n="keyEnter">Enter</kbd> <span data-i18n="footerEnter">to toggle fullscreen</span><span class="sep">|</span><wbr></span>
+            <span>Five Block Timer v0.4.0<span class="footer-author"><span class="sep">|</span><wbr><span data-i18n="createdBy">Created by</span> <span class="footer-name">Yoichiro HASEBE</span></span><span class="sep">|</span><wbr><a href="https://github.com/yohasebe/five-block-timer" target="_blank" rel="noopener">README</a></span>
         </footer>
 
-        <script src="js/i18n.js?v=0.3.0"></script>
-        <script src="js/lang/en.js?v=0.3.0"></script>
-        <script src="js/lang/ja.js?v=0.3.0"></script>
-        <script src="js/lang/zh-Hans.js?v=0.3.0"></script>
-        <script src="js/lang/zh-Hant.js?v=0.3.0"></script>
-        <script src="js/lang/ko.js?v=0.3.0"></script>
-        <script src="js/lang/es.js?v=0.3.0"></script>
-        <script src="js/lang/fr.js?v=0.3.0"></script>
-        <script src="js/lang/de.js?v=0.3.0"></script>
-        <script src="js/lang/pt.js?v=0.3.0"></script>
-        <script src="js/script.js?v=0.3.0"></script>
+        <script src="js/i18n.js?v=0.4.0"></script>
+        <script src="js/lang/en.js?v=0.4.0"></script>
+        <script src="js/lang/ja.js?v=0.4.0"></script>
+        <script src="js/lang/zh-Hans.js?v=0.4.0"></script>
+        <script src="js/lang/zh-Hant.js?v=0.4.0"></script>
+        <script src="js/lang/ko.js?v=0.4.0"></script>
+        <script src="js/lang/es.js?v=0.4.0"></script>
+        <script src="js/lang/fr.js?v=0.4.0"></script>
+        <script src="js/lang/de.js?v=0.4.0"></script>
+        <script src="js/lang/pt.js?v=0.4.0"></script>
+        <script src="js/script.js?v=0.4.0"></script>
     </body>
 </html>

@@ -4,9 +4,9 @@ Five Block Timer is a web timer for talks, exams, and work sessions. A program h
 
 [Open Five Block Timer](https://yohasebe.github.io/five-block-timer/)
 
-![Five Block Timer with the blocks beside the timer](./assets/img/screenshot-1.png)
+![Five Block Timer with the blocks below the timer](./assets/img/screenshot-1.png)
 
-![Five Block Timer in fullscreen mode](./assets/img/screenshot-2.png)
+![Five Block Timer with the blocks beside the timer](./assets/img/screenshot-2.png)
 
 ## Features
 
@@ -29,7 +29,7 @@ Five Block Timer is a web timer for talks, exams, and work sessions. A program h
 
 ### Setting up
 
-1. Set the length of each block with its time field or its − / + buttons.
+1. Set the length of each block with its time field (hours:minutes:seconds, marked h, m, and s) or its − / + buttons.
 2. Name each block and choose its color.
 3. Choose the end bell of each block (Off, or 1 to 4 rings). The ▶ button beside it plays the bell.
 4. Turn "Before start" on or off with its switch.
@@ -41,8 +41,9 @@ Five Block Timer is a web timer for talks, exams, and work sessions. A program h
 7. "Undo" reverts the last change to the blocks. "Restore defaults" brings back the default blocks and settings.
 8. Choose the layout at the top right:
    - "Blocks left" puts the blocks in a column beside the timer.
-   - "Blocks below" puts them in a row under the timer.
+   - "Blocks below" puts them in a row under the timer. This is the default.
    - "Auto" uses "Blocks left" on wide windows.
+   - On upright tablets and narrow windows, "Blocks below" lists the blocks in a column.
    - On phones the blocks are always listed under the timer, each folded into one row. Tap a row to open it for editing; the grip, arrow, and × buttons appear in the open block.
 9. Choose the language from the menu at the top right. "Auto" follows the browser's language and uses English when the browser's language is not available.
 

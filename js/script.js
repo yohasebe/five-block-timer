@@ -8,6 +8,8 @@ const NARROW_QUERY = window.matchMedia('(max-width: 768px)');
 // Touch phones fold the blocks: narrow, or held sideways with little height
 const TOUCH_QUERY = window.matchMedia('(hover: none) and (pointer: coarse)');
 const SHORT_LANDSCAPE_QUERY = window.matchMedia('(orientation: landscape) and (max-height: 500px) and (max-width: 1000px)');
+// Upright tablets and windows too narrow for the row of cards below the timer list them instead
+const UPRIGHT_QUERY = window.matchMedia('(orientation: portrait) and (max-width: 1180px)');
 const MAX_DURATION = 23 * 3600 + 59 * 60 + 59;
 const TICK_INTERVAL = 100;
 const STATUS_DISPLAY = {
@@ -62,9 +64,12 @@ let order = programBlocks.slice();
 const timeline = () => [beforeStart, ...order];
 const blockName = block => block.labelInput.value.trim() || block.labelInput.defaultValue;
 const removedBlocks = () => programBlocks.filter(block => !order.includes(block));
-// A name still at its default in any language follows the interface language
-const isDefaultName = (block, name) => Object.values(LANGUAGES)
-    .some(language => language.strings[block.defaultNameKey] === name.trim());
+// A name still at its default in any language follows the interface language;
+// so does an Ending name saved with the hourglass that once led it
+const isDefaultName = (block, name) => Object.values(LANGUAGES).some(language => {
+    const defaultName = language.strings[block.defaultNameKey];
+    return name.trim() === defaultName || (block.defaultNameKey === 'sectionEnding' && name === `\u231B ${defaultName}`);
+});
 
 const mainContent = document.querySelector('.main-content');
 const timerContainer = byId('timer-container');
@@ -100,7 +105,7 @@ let tickTimer = null;
 let showSubTimer = true;
 let isSwapped = false;
 let progressSegments = [];
-let layoutChoice = 'auto';
+let layoutChoice = 'stacked';
 let languageChoice = 'auto';
 // On touch phones, the one block open for editing (the others show only their summary row)
 let openSection = null;
@@ -214,7 +219,7 @@ function setTime(section, seconds) {
     clearUndo();
     section.lastValidTime = Math.min(Math.max(seconds, 0), MAX_DURATION);
     section.timeInput.value = formatTimeInput(section.lastValidTime);
-    section.timeInput.classList.remove('is-invalid');
+    section.timeInput.classList.remove('is-invalid', 'is-partial');
     onSettingsChanged();
 }
 
@@ -291,7 +296,7 @@ function applySettings(settings) {
         if (Number.isInteger(saved.time) && saved.time >= 0 && saved.time <= MAX_DURATION) {
             section.lastValidTime = saved.time;
             section.timeInput.value = formatTimeInput(saved.time);
-            section.timeInput.classList.remove('is-invalid');
+            section.timeInput.classList.remove('is-invalid', 'is-partial');
         }
         if (typeof saved.color === 'string' && /^#[0-9a-f]{6}$/i.test(saved.color)) {
             section.colorInput.value = saved.color;
@@ -362,8 +367,14 @@ function placeBlocks() {
     refreshFolding();
 }
 
+// Cleared first so that a message repeated word for word is still read out
+let announceTimer = null;
 function announce(message) {
-    announcer.textContent = message;
+    clearTimeout(announceTimer);
+    announcer.textContent = '';
+    if (message) {
+        announceTimer = setTimeout(() => { announcer.textContent = message; }, 100);
+    }
 }
 
 
@@ -642,7 +653,7 @@ function applyLayout() {
     document.body.classList.toggle('compact-blocks', compact);
     document.body.classList.toggle('short-landscape', compact && SHORT_LANDSCAPE_QUERY.matches);
     document.body.classList.toggle('layout-side', side);
-    document.body.classList.toggle('settings-list', side || compact || NARROW_QUERY.matches);
+    document.body.classList.toggle('settings-list', side || compact || NARROW_QUERY.matches || UPRIGHT_QUERY.matches);
     refreshFolding();
     setCustomTabOrder();
     // Leaving the folded list hides the summary rows; focus moves to the same card's first field
@@ -779,7 +790,8 @@ Object.entries(SOUND_FILES).forEach(([key, file]) => {
 // Web Audio plays reliably outside user gestures (needed on iOS); it starts on the first gesture.
 function unlockAudio() {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) {
+    // Keys such as Shift or Cmd alone do not count as a gesture; the browser would refuse to start
+    if (!AudioContextClass || (navigator.userActivation && !navigator.userActivation.isActive)) {
         return;
     }
     if (!audioContext) {
@@ -802,7 +814,8 @@ function resumeAudio() {
     }
 }
 
-['pointerdown', 'touchend', 'keydown'].forEach(type => {
+// A pen's gesture is only recognized on pointerup
+['pointerdown', 'pointerup', 'touchend', 'keydown'].forEach(type => {
     document.addEventListener(type, unlockAudio, { capture: true, passive: true });
 });
 
@@ -934,6 +947,7 @@ function startTimer() {
     undoEntry = null;
     playSound('start');
     run();
+    announce(t('announceStarted'));
 }
 
 function pauseTimer() {
@@ -943,11 +957,13 @@ function pauseTimer() {
     }
     clearInterval(tickTimer);
     setState('paused');
+    announce(t('announcePaused'));
 }
 
 function resumeTimer() {
     playSound('start');
     run();
+    announce(t('announceResumed'));
 }
 
 function resetTimer() {
@@ -956,12 +972,14 @@ function resetTimer() {
     overtimeMs = 0;
     lastSecond = 0;
     setState('idle');
+    announce(t('announceReset'));
 }
 
 // The tick keeps running to count overtime
 function finishTimer() {
     elapsedMs = totalTime * 1000;
     setState('finished');
+    announce(t('announceFinished'));
 }
 
 function setState(state) {
@@ -1295,7 +1313,7 @@ function commitBoundary(boundary, value, mergeKey) {
         durations.forEach((seconds, block) => {
             block.lastValidTime = seconds;
             block.timeInput.value = formatTimeInput(seconds);
-            block.timeInput.classList.remove('is-invalid');
+            block.timeInput.classList.remove('is-invalid', 'is-partial');
         });
     }, () => left.timeInput, mergeKey);
     focusBoundary(boundary.id);
@@ -1402,7 +1420,17 @@ function onBoundaryKey(event, boundary) {
 function resolveLabelOverlaps() {
     ['top', 'bottom'].forEach(side => {
         const labels = Array.from(progressMarkers.querySelectorAll(`.marker-label-${side}`));
-        labels.forEach(label => { label.style.visibility = ''; });
+        // Labels at the ends of the bar move inward rather than past the window's edge
+        const limit = document.documentElement.clientWidth - 4;
+        labels.forEach(label => {
+            label.style.visibility = '';
+            label.style.translate = '';
+            const rect = label.getBoundingClientRect();
+            const shift = rect.left < 4 ? 4 - rect.left : Math.min(limit - rect.right, 0);
+            if (shift) {
+                label.style.translate = `${shift}px 0`;
+            }
+        });
         let previous = null;
         labels.forEach(label => {
             const rect = label.getBoundingClientRect();
@@ -1675,7 +1703,7 @@ layoutButtons.forEach(button => {
         saveSettings();
     });
 });
-[SIDE_LAYOUT_QUERY, NARROW_QUERY, TOUCH_QUERY, SHORT_LANDSCAPE_QUERY].forEach(query => {
+[SIDE_LAYOUT_QUERY, NARROW_QUERY, TOUCH_QUERY, SHORT_LANDSCAPE_QUERY, UPRIGHT_QUERY].forEach(query => {
     query.addEventListener('change', applyLayout);
 });
 
@@ -1689,6 +1717,8 @@ sections.forEach(section => {
     const { timeInput } = section;
     timeInput.addEventListener('input', () => {
         timeInput.classList.toggle('is-invalid', parseDuration(timeInput.value) === null);
+        // The h/m/s marks line up only under a full HH:MM:SS
+        timeInput.classList.toggle('is-partial', !/^\d\d:\d\d:\d\d$/.test(timeInput.value.trim()));
         onSettingsChanged();
     });
     timeInput.addEventListener('change', () => setTime(section, parseDuration(timeInput.value) ?? section.lastValidTime));

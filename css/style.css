@@ -2,10 +2,16 @@
     --page-bg: #e3e6ea;
     --surface: #ffffff;
     --surface-muted: #f1f3f5;
-    --text: #1f2328;
+    --text: #4a5566;
+    --bs-body-color: var(--text);
     --text-muted: #5f6873;
     --border: #d3d8de;
     --accent: #ff6b6b;
+    --primary: #3366d6;
+    --primary-hover: #2a56b8;
+    --hold: #4b5563;
+    --hold-hover: #3b4350;
+    --icon-muted: #8a929c;
     --selected-bg: #e7f1ff;
     --selected-border: #86b7fe;
     --selected-text: #0a58ca;
@@ -26,6 +32,7 @@ body {
 
 #header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
@@ -34,7 +41,9 @@ body {
 
 #header-controls {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    margin-left: auto;
     gap: 10px;
 }
 
@@ -84,7 +93,7 @@ h1 {
     margin: 0;
     font-family: 'Montserrat', sans-serif;
     font-size: clamp(1.15rem, 0.9rem + 1vw, 1.55rem);
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: -0.01em;
 }
 
@@ -133,7 +142,7 @@ h1 img {
     stroke: #ffffff;
     stroke-linejoin: round;
     paint-order: stroke;
-    font-weight: 700;
+    font-weight: 600;
 }
 
 .timer-sub {
@@ -202,6 +211,7 @@ h1 img {
     width: 3px;
     border-radius: 2px;
     background-color: var(--text);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.8);
     transform: translateX(-50%);
     transition: left 0.1s linear;
     z-index: 3;
@@ -212,7 +222,7 @@ h1 img {
     top: 0;
     bottom: 0;
     width: 2px;
-    background-color: rgba(31, 35, 40, 0.45);
+    background-color: rgba(74, 85, 102, 0.4);
     transform: translateX(-50%);
 }
 
@@ -314,7 +324,7 @@ h1 img {
 }
 
 .boundary-handle:focus-visible {
-    outline: 2px solid var(--bs-primary);
+    outline: 2px solid var(--primary);
     outline-offset: 2px;
 }
 
@@ -403,6 +413,49 @@ h1 img {
     min-width: 150px;
 }
 
+/* Start and Resume carry on the timer; Pause holds it; Reset is the quiet one */
+.btn-go {
+    --bs-btn-color: #ffffff;
+    --bs-btn-bg: var(--primary);
+    --bs-btn-border-color: var(--primary);
+    --bs-btn-hover-color: #ffffff;
+    --bs-btn-hover-bg: var(--primary-hover);
+    --bs-btn-hover-border-color: var(--primary-hover);
+    --bs-btn-active-color: #ffffff;
+    --bs-btn-active-bg: var(--primary-hover);
+    --bs-btn-active-border-color: var(--primary-hover);
+    --bs-btn-disabled-color: #ffffff;
+    --bs-btn-disabled-bg: var(--primary);
+    --bs-btn-disabled-border-color: var(--primary);
+    --bs-btn-focus-shadow-rgb: 51, 102, 214;
+}
+
+.btn-hold {
+    --bs-btn-color: #ffffff;
+    --bs-btn-bg: var(--hold);
+    --bs-btn-border-color: var(--hold);
+    --bs-btn-hover-color: #ffffff;
+    --bs-btn-hover-bg: var(--hold-hover);
+    --bs-btn-hover-border-color: var(--hold-hover);
+    --bs-btn-active-color: #ffffff;
+    --bs-btn-active-bg: var(--hold-hover);
+    --bs-btn-active-border-color: var(--hold-hover);
+    --bs-btn-focus-shadow-rgb: 75, 85, 99;
+}
+
+.btn-quiet {
+    --bs-btn-color: var(--text);
+    --bs-btn-bg: var(--surface);
+    --bs-btn-border-color: var(--border);
+    --bs-btn-hover-color: var(--text);
+    --bs-btn-hover-bg: var(--surface-muted);
+    --bs-btn-hover-border-color: var(--border);
+    --bs-btn-active-color: var(--text);
+    --bs-btn-active-bg: var(--surface-muted);
+    --bs-btn-active-border-color: var(--border);
+    --bs-btn-focus-shadow-rgb: 95, 104, 115;
+}
+
 #button-container .btn-icon {
     width: 48px;
     padding: 0;
@@ -441,6 +494,8 @@ h1 img {
 
 .toolbar-actions {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 6px;
 }
 
@@ -566,7 +621,7 @@ h1 img {
 
 .setting-group {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 48px;
+    grid-template-columns: minmax(0, 1fr) 40px;
     grid-template-areas:
         "tools tools"
         "name name"
@@ -575,21 +630,38 @@ h1 img {
     gap: 8px;
     width: 200px;
     flex-shrink: 0;
-    padding: 12px 14px 14px;
-    border-top: 5px solid var(--section-color, var(--border));
+    position: relative;
+    padding: 18px 14px 14px;
     border-radius: 14px;
     background-color: var(--surface);
     box-shadow: var(--shadow-sm);
-    transition: background-color 0.2s, border-color 0.2s;
+    transition: background-color 0.2s;
+}
+
+/* The block's colour as a rounded bar along the top of the card (along the left in lists) */
+.setting-group::before {
+    content: '';
+    position: absolute;
+    top: 7px;
+    left: 14px;
+    right: 14px;
+    height: 5px;
+    border-radius: 3px;
+    background-color: var(--section-color, var(--border));
+    transition: background-color 0.2s;
 }
 
 .setting-group.is-disabled {
-    border-top-color: var(--border);
     background-color: var(--surface-muted);
+}
+
+.setting-group.is-disabled::before {
+    background-color: var(--border);
 }
 
 .setting-group .form-switch {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: center;
     gap: 8px;
@@ -602,6 +674,11 @@ h1 img {
     float: none;
     margin: 0;
     cursor: pointer;
+}
+
+.setting-group .form-switch .form-check-input:checked {
+    border-color: var(--primary);
+    background-color: var(--primary);
 }
 
 .toggle-label {
@@ -727,22 +804,59 @@ body.is-dragging-block * {
 }
 
 .time-input-container {
+    --time-font-size: min(0.9375rem, 18px);
+    position: relative;
     display: flex;
-    height: 38px;
+    height: 2.375rem;
 }
 
 .time-input {
     flex: 1;
     min-width: 0;
     height: auto;
-    padding: 0 4px;
+    padding: 0 4px min(0.5625rem, 13px);
     border-left: 0;
     border-right: 0;
     border-radius: 0;
     font-family: 'Roboto Mono', monospace;
-    font-size: 15px;
-    font-weight: 700;
+    font-size: var(--time-font-size);
+    font-weight: 600;
     text-align: center;
+}
+
+/* h, m and s under the digit pairs, so 00:00:05 reads as hours, minutes and seconds */
+.time-units {
+    position: absolute;
+    right: 34px;
+    bottom: 3px;
+    left: 34px;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: 2ch 1ch 2ch 1ch 2ch;
+    justify-content: center;
+    font-family: 'Roboto Mono', monospace;
+    font-size: var(--time-font-size);
+    line-height: 1;
+    pointer-events: none;
+}
+
+.time-units span {
+    overflow: visible;
+    color: var(--text-muted);
+    font-family: 'Roboto', system-ui, sans-serif;
+    font-size: min(0.5625rem, 12px);
+    line-height: 1;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.time-input.is-partial ~ .time-units,
+.time-input.is-invalid ~ .time-units {
+    visibility: hidden;
+}
+
+.time-input:disabled ~ .time-units {
+    opacity: 0.5;
 }
 
 .time-input.is-invalid {
@@ -792,7 +906,7 @@ body.is-dragging-block * {
 
 .bell-label .fa-bell-concierge {
     margin-right: 2px;
-    color: var(--bs-primary);
+    color: var(--icon-muted);
 }
 
 .preview-btn {
@@ -800,13 +914,13 @@ body.is-dragging-block * {
     --bs-btn-padding-x: 6px;
     --bs-btn-font-size: 0.8rem;
     border: 0;
-    color: var(--bs-primary);
+    color: var(--primary);
     font-weight: 600;
 }
 
 .preview-btn:hover:not(:disabled) {
-    background-color: rgba(13, 110, 253, 0.08);
-    color: var(--bs-primary);
+    background-color: rgba(51, 102, 214, 0.08);
+    color: var(--primary);
 }
 
 .preview-btn .fa-play {
@@ -882,7 +996,7 @@ button:disabled {
 }
 
 .footer-wrapper a {
-    color: var(--bs-primary);
+    color: var(--primary);
     text-decoration: none;
 }
 
@@ -966,6 +1080,7 @@ button:disabled {
     }
 
     .main-content {
+        margin-top: 12px;
         padding: 0 12px;
     }
 
@@ -1027,12 +1142,26 @@ button:disabled {
         "grip bell color tools";
     gap: 5px 10px;
     width: 100%;
-    padding: 7px 12px 8px;
+    padding: 7px 12px 8px 18px;
+}
+
+.settings-list .setting-group::before {
+    top: 9px;
+    bottom: 9px;
+    left: 7px;
+    right: auto;
+    width: 4px;
+    height: auto;
+}
+
+/* A list below the timer keeps to a readable width */
+body.settings-list:not(.layout-side) #settings {
+    max-width: 640px;
 }
 
 .settings-list .section-name,
 .settings-list .time-input-container {
-    height: 34px;
+    height: 2.125rem;
 }
 
 .settings-list .drag-handle {
@@ -1062,8 +1191,8 @@ button:disabled {
     flex: 1;
     min-width: 0;
     padding-left: 8px;
-    padding-right: 24px;
-    background-position: right 6px center;
+    padding-right: 22px;
+    background-position: right 5px center;
 }
 
 .preview-btn {
@@ -1169,8 +1298,12 @@ body.layout-side .footer-wrapper {
 
 /* Stacked on a computer: the timer shrinks so the blocks fit in the window */
 @media (min-width: 769px) {
+    body:not(.layout-side):not(.fullscreen-mode):not(.short-landscape) .main-content {
+        margin-top: 26px;
+    }
+
     body:not(.layout-side):not(.fullscreen-mode) #timer-container {
-        max-width: min(560px, max(320px, calc((100dvh - 545px) * 16 / 7)));
+        max-width: min(560px, max(320px, calc((100dvh - 575px) * 16 / 7)));
     }
 }
 
@@ -1188,7 +1321,10 @@ body.layout-side .footer-wrapper {
     }
 
     /* iOS zooms into inputs smaller than 16px */
-    .time-input,
+    .time-input-container {
+        --time-font-size: max(16px, min(1rem, 18px));
+    }
+
     .bell-select {
         font-size: 16px;
     }
@@ -1234,7 +1370,7 @@ body.compact-blocks .block-heading {
 
 body.compact-blocks .is-collapsed .block-summary {
     min-height: 44px;
-    padding: 0 12px;
+    padding: 0 12px 0 18px;
 }
 
 .block-summary:disabled {
@@ -1328,7 +1464,7 @@ body.short-landscape:not(.fullscreen-mode) #progress-bar-container {
     margin: 34px 0 30px;
 }
 
-.footer-author {
+.footer-name {
     white-space: nowrap;
 }
 
